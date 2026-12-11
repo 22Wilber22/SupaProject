@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useInstallPrompt } from '../hooks/useInstallPrompt'
 
 interface ProfileViewProps {
   favoritesCount: number
@@ -10,10 +11,25 @@ export function ProfileView({
   onClearFavorites,
 }: ProfileViewProps) {
   const [cleared, setCleared] = useState(false)
+  const [installNote, setInstallNote] = useState<string | null>(null)
+  const { canInstall, installed, iosGuide, promptInstall } = useInstallPrompt()
 
   const handleClear = () => {
     onClearFavorites()
     setCleared(true)
+  }
+
+  const handleInstall = async () => {
+    const result = await promptInstall()
+    if (result === 'accepted') {
+      setInstallNote('App agregada a tu pantalla de inicio.')
+    } else if (result === 'dismissed') {
+      setInstallNote('Instalación cancelada. Podés agregarla luego desde aquí.')
+    } else {
+      setInstallNote(
+        'Abrí el menú del navegador y tocá «Agregar a la pantalla de inicio».'
+      )
+    }
   }
 
   return (
@@ -52,6 +68,35 @@ export function ProfileView({
         {cleared && favoritesCount === 0 && (
           <p className="muted small" role="status">
             Favoritas borradas de este dispositivo.
+          </p>
+        )}
+      </div>
+
+      <div className="card stack">
+        <p className="profile-note-title">Agregar a inicio</p>
+        {installed ? (
+          <p className="muted small">Ya estás usando la app desde tu pantalla de inicio.</p>
+        ) : iosGuide ? (
+          <p className="muted small">
+            En iPhone: tocá el botón Compartir de Safari y elegí «Agregar a inicio».
+          </p>
+        ) : (
+          <>
+            <p className="muted small">
+              Instalala como acceso directo sin guardar datos de ruta en caché.
+            </p>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => void handleInstall()}
+            >
+              {canInstall ? 'Agregar a inicio' : 'Cómo agregar a inicio'}
+            </button>
+          </>
+        )}
+        {installNote && (
+          <p className="muted small" role="status">
+            {installNote}
           </p>
         )}
       </div>
