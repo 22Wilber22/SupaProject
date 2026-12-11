@@ -414,7 +414,7 @@ export function PassengerView({
               }
               onClick={() => onToggleFav(activeStop)}
             >
-              {activeIsFavorite ? '★' : '☆'}
+              <span aria-hidden="true">{activeIsFavorite ? '★' : '☆'}</span>
             </button>
           )}
         </div>
