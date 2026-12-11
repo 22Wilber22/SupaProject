@@ -841,3 +841,149 @@ input:focus-visible {
   background: #2e6550;
   margin-top: 4px;
 }
+
+/* ---------- Inicio · concepto ---------- */
+
+.home-screen {
+  justify-content: flex-start;
+  padding-top: 12px;
+}
+
+.home-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-copy h2 {
+  font-size: 1.9rem;
+  letter-spacing: -0.03em;
+}
+
+.concept-preview {
+  background: #fffefa;
+  border: 1px solid #d7e2da;
+  border-radius: 20px;
+  padding: 14px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 6px 18px rgba(18, 52, 55, 0.06);
+}
+
+.concept-preview__meta {
+  display: flex;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: #4a6360;
+}
+
+.concept-preview__meta strong {
+  color: #146149;
+}
+
+.concept-preview__stop {
+  margin-left: auto;
+  color: #123437 !important;
+}
+
+.concept-preview__eta {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #146149;
+}
+
+.concept-preview__track {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 4px 0;
+}
+
+.concept-preview__bus {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: #146149;
+  flex-shrink: 0;
+  animation: concept-bus 3s ease-in-out infinite alternate;
+}
+
+.concept-preview__line {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: repeating-linear-gradient(90deg, #2e6550 0 10px, transparent 10px 16px);
+}
+
+.concept-preview__stop-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 4px solid #2e6550;
+  background: #d9f2e4;
+  flex-shrink: 0;
+}
+
+.concept-preview__caption {
+  font-size: 0.75rem;
+  color: #6b7f7b;
+}
+
+@keyframes concept-bus {
+  from { transform: translateX(0); }
+  to { transform: translateX(24px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .concept-preview__bus { animation: none; }
+}
+
+.concept-steps__title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #00684f;
+  margin-bottom: 10px;
+}
+
+.concept-steps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.concept-steps li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.concept-steps__num {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 2px solid #146149;
+  color: #146149;
+  font-weight: 700;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.concept-steps strong {
+  font-size: 0.98rem;
+  color: #123437;
+}
+
+.concept-steps p {
+  font-size: 0.85rem;
+  color: #4a6360;
+}
