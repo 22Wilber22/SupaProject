@@ -25,6 +25,7 @@ export function App() {
     route,
     stops,
     destinations,
+    vehicles,
     vehicle,
     vehicleStatus,
     nowMs,
@@ -237,6 +238,7 @@ export function App() {
             <DriverView
               routes={routes}
               route={route}
+              vehicles={vehicles}
               vehicle={vehicle}
               vehicleStatus={vehicleStatus}
               onStatusSaved={applyLocalStatus}
