@@ -83,14 +83,15 @@ export function DriverView({
     resolveDriverInitialRouteId(null, allVehicles, routes, route?.id)
   )
   const [routeConfirmed, setRouteConfirmed] = useState(false)
+  const manualRouteRef = useRef(false)
 
   useEffect(() => {
-    if (!routeConfirmed) {
+    if (!manualRouteRef.current) {
       setSelectedRouteId(
         resolveDriverInitialRouteId(driver, allVehicles, routes, route?.id)
       )
     }
-  }, [driver, allVehicles, routes, route?.id, routeConfirmed])
+  }, [driver, allVehicles, routes, route?.id])
 
   const [txBusy, setTxBusy] = useState(false)
   const [txError, setTxError] = useState<string | null>(null)
@@ -135,6 +136,7 @@ export function DriverView({
         clearTransmitters()
         setDriver(null)
         setRouteConfirmed(false)
+        manualRouteRef.current = false
       }
     })
 
@@ -222,6 +224,7 @@ export function DriverView({
   const handleSignOut = async () => {
     clearTransmitters()
     setRouteConfirmed(false)
+    manualRouteRef.current = false
     await supabase.auth.signOut()
   }
 
@@ -430,6 +433,7 @@ export function DriverView({
           <select
             value={selectedRouteId}
             onChange={(e) => {
+              manualRouteRef.current = true
               setSelectedRouteId(Number(e.target.value))
               setRouteConfirmed(false)
             }}
