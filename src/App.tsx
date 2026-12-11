@@ -176,6 +176,7 @@ export function App() {
               vehicle={vehicle}
               vehicleStatus={vehicleStatus}
               onStatusSaved={applyLocalStatus}
+              onBack={() => setMode('home')}
             />
           )}
         </main>
