@@ -87,9 +87,10 @@ export function App() {
             <button
               type="button"
               className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
+              aria-label="Volver a elegir rol"
               onClick={() => setMode('home')}
             >
-              ‹ Roles
+              <span aria-hidden="true">‹</span> Roles
             </button>
           )}
         </header>
