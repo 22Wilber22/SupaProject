@@ -287,7 +287,7 @@ export function planTripToDestination(
     destination,
     walkMeters,
     stopsCount,
-    reason: `Subite en ${boardingStop.name} → bajate en ${alightingStop.name} (${stopsCount} ${
+    reason: `Subí en ${boardingStop.name} → Bajá en ${alightingStop.name} (${stopsCount} ${
       stopsCount === 1 ? 'parada' : 'paradas'
     }, caminata ~${walkMeters} m).`,
   }

@@ -154,7 +154,7 @@ export function TransitMap({
     }
 
     if (!isMini && boardingStop) {
-      const label = hasTrip ? '1 · Subís aquí' : `Subís aquí · ${boardingStop.name}`
+      const label = hasTrip ? '1 · Subí aquí' : `Subí en ${boardingStop.name}`
       L.marker([boardingStop.lat, boardingStop.lng], { icon: STOP_ICON, zIndexOffset: 300 })
         .addTo(layer)
         .bindTooltip(makeTextEl(label, 'map-tooltip'), {
@@ -168,7 +168,7 @@ export function TransitMap({
     if (!isMini && hasTrip && alightingStop) {
       L.marker([alightingStop.lat, alightingStop.lng], { icon: STOP_ICON, zIndexOffset: 200 })
         .addTo(layer)
-        .bindTooltip(makeTextEl('2 · Bajás aquí', 'map-tooltip'), {
+        .bindTooltip(makeTextEl('2 · Bajá aquí', 'map-tooltip'), {
           ...LABEL,
           direction: 'top',
           offset: [0, -12],
