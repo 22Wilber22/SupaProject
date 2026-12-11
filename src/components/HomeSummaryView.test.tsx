@@ -15,8 +15,8 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
 }
 
-vi.mock('./TransitMap', () => ({
-  TransitMap: () => <div data-testid="mini-map" />,
+vi.mock('./LazyTransitMap', () => ({
+  LazyTransitMap: () => <div data-testid="mini-map" />,
 }))
 
 const NOW_MS = Date.parse('2026-12-11T06:00:00Z')
