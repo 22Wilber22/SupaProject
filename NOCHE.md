@@ -63,3 +63,66 @@ Reglas cumplidas en todas las ramas: cero push o merge directo a `main`, cero ca
 - Se auditaron los diffs y archivos modificados de los PRs **#3 a #11**:
   - Ningún PR toca `supabase/schema.sql`, RLS, Auth ni `.env.local`, ni expone `service_role` o contraseñas.
   - **Bug detectado y corregido en PR #9 (`feat/motorista-elegir-ruta`, commit `d656bf5`):** en `DriverView.tsx`, el `useEffect` que sincronizaba `selectedRouteId` tenía `routeConfirmed` en su lista de dependencias. Si un motorista confirmaba la ruta y luego cambiaba manualmente el `<select>` a otra ruta (lo cual pone `routeConfirmed = false`), el `useEffect` volvía a dispararse y reseteaba el `<select>` a la ruta inicial. Se corrigió usando `manualRouteRef` para respetar cualquier selección manual hasta que cierre sesión. Re-verificado con 24/24 tests, `tsc --noEmit` y `vite build` en verde.
+
+---
+
+## Sesión autónoma: carga y recuperación — 11 de diciembre de 2026
+
+Esta sección corresponde a las **cuatro tareas nuevas**. Base inicial: `d15737e`.
+Todas están implementadas y abiertas para revisión; **ninguna se integró a main**.
+
+| Tarea | Rama | PR | Estado | Validación real de la rama |
+| --- | --- | --- | --- | --- |
+| 1. Evitar destello de cuenta sin unidad | `feat/driver-carga-perfil` | [#14](https://github.com/22Wilber22/SupaProject/pull/14) | Lista para revisión | 49 tests; typecheck y build exit 0 |
+| 2. Nombres legibles y SQL de ejemplo | `feat/nombres-paradas` | [#15](https://github.com/22Wilber22/SupaProject/pull/15) | Lista para revisión | 53 tests; typecheck y build exit 0 |
+| 3. Carga, error y Reintentar | `feat/conexion-reintentar` | [#16](https://github.com/22Wilber22/SupaProject/pull/16) | Lista para revisión; depende de #14 | 50 tests; typecheck y build exit 0 |
+| 4. Tests y revisión básica de accesibilidad | `feat/pruebas-accesibilidad-conexion` | [#17](https://github.com/22Wilber22/SupaProject/pull/17) | Lista para revisión; depende de #16 | 64 tests; typecheck y build exit 0 |
+
+### Verificación conjunta
+
+Se combinaron las cuatro tareas en una rama local temporal, sin commit de integración ni push. Se detectó y eliminó un conflicto entre #15 y #16 separando la normalización de nombres del ciclo de consultas con `useMemo`. La combinación final se aplicó automáticamente sin conflictos y produjo:
+
+```text
+npm run test
+Test Files  11 passed (11)
+Tests       71 passed (71)
+
+npm run typecheck
+> tsc --noEmit
+exit 0
+
+npm run build
+> tsc --noEmit && vite build
+vite v6.4.6 building for production...
+✓ 92 modules transformed.
+dist/assets/index-CelGeQSi.js  489.52 kB │ gzip: 141.29 kB
+✓ built in 2.32s
+exit 0
+
+git diff --check
+exit 0
+```
+
+### Decisiones y alcance
+
+- #14 asocia la respuesta de drivers a la sesión que la pidió; evita mostrar un perfil anterior o falta de unidad mientras llega la respuesta.
+- #15 conserva nombres reales, elimina el marcador pendiente y usa `Parada <seq>` / `Destino <id>` como respaldo. No inventa lugares. `docs/nombres-reales.sql` tiene IDs NULL y termina en ROLLBACK; no se ejecutó.
+- #16 mantiene el mapa ante un fallo Realtime pero oculta estimaciones mientras no hay suscripción. Reintentar renueva consultas y canal, ignora callbacks de canales eliminados y limita a 15 segundos la espera inicial y las consultas. La consulta del perfil tiene su propio reintento. Se conserva el comportamiento de Auth.
+- Se reutilizan los estilos actuales de la app: tarjetas claras/oscuras y botones verdes, con voseo. No se afirma comparación visual con el archivo de Figma.
+- #17 prueba promesas rechazadas, respuestas con error, CHANNEL_ERROR/TIMED_OUT/CLOSED, limpieza y renovación de canales, timeout y respuestas obsoletas. Revisión de accesibilidad en `docs/revision-accesibilidad-conexion.md`: semántica, anuncios, foco, botón nativo, mínimo CSS de 44 px y contraste calculado desde CSS.
+- #14 pasó en el tercer intento; los dos anteriores carecían de variables de entorno. #16 pasó en el tercero tras corregir el orden de `abortSignal` antes de `single`/`maybeSingle`. Ninguna tarea quedó bloqueada tras tres intentos.
+- Se usaron variables **ficticias**: URL `http://127.0.0.1:54321` y clave `test-only-placeholder`; los flujos nuevos usan transporte simulado. No se leyó ni publicó `.env.local`, no se usó service_role y no se modificaron esquema, RLS, Auth ni datos remotos.
+- Aviso preexistente de Node 26: `localStorage is not available because --localstorage-file was not provided`; las pruebas pasaron.
+
+### Qué no se probó
+
+Supabase real, SQL sobre datos reales, caída física de red, lector de pantalla, navegación Tab/Enter en navegador, móvil, zoom al 200% y comparación visual Figma. Los tests DOM usan jsdom; no equivalen a una certificación WCAG ni a una prueba de infraestructura.
+
+### Entrega e integración futura
+
+1. Revisar #14 y #15, ambos con base main.
+2. #16 tiene base `feat/driver-carga-perfil`; después de integrar #14, cambiar su base a main.
+3. #17 tiene base `feat/conexion-reintentar`; después de integrar #16, cambiar su base a main.
+4. Ningún merge ni push a main fue realizado por el asistente.
+
+La carpeta original quedó intacta. Se trabajó en una copia aislada porque su directorio Git era de solo lectura. El shell no resolvía github.com: los cambios se publicaron mediante el conector GitHub, exclusivamente en ramas feat/. Los enlaces de PR son válidos; la herramienta para adjuntarlos a la interfaz devolvió error.

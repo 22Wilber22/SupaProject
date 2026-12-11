@@ -30,3 +30,22 @@ it('anuncia carga, error y reconexión y permite reintentar con botón nativo', 
     expect(container.textContent).toBe('')
   } finally { act(() => root.unmount()) }
 })
+
+it('permite enfocar Reintentar y anuncia el error con texto en ambos temas', () => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    for (const dark of [false, true]) {
+      act(() => root.render(<ConnectionNotice loading={false} error={null} realtimeState="error" onRetry={() => {}} dark={dark} />))
+      const button = container.querySelector('button')!
+      button.focus()
+      expect(document.activeElement).toBe(button)
+      expect(button.textContent).toBe('Reintentar')
+      expect(button.disabled).toBe(false)
+      expect(button.type).toBe('button')
+      expect(container.querySelector('[role="alert"]')?.getAttribute('aria-live')).toBe('assertive')
+    }
+  } finally { act(() => root.unmount()); container.remove() }
+})
