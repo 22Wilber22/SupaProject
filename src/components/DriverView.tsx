@@ -490,3 +490,5 @@ export function DriverView({
     </section>
   )
 }
+
+export default DriverView

@@ -14,7 +14,7 @@ import type {
   VehicleRow,
   VehicleStatusRow,
 } from '../types/transit'
-import { TransitMap } from './TransitMap'
+import { LazyTransitMap } from './LazyTransitMap'
 
 interface HomeSummaryViewProps {
   route: RouteRow | null
@@ -83,7 +83,7 @@ export function HomeSummaryView({
         <p className="muted">Consultá cuándo pasa tu micro.</p>
       </div>
 
-      <TransitMap
+      <LazyTransitMap
         variant="mini"
         route={route}
         stops={favoriteStops}

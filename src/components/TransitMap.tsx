@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import busIconUrl from '../assets/bus-light.svg'
 import { slicePathBetween } from '../lib/transit'
 import type {
@@ -312,3 +313,5 @@ export function TransitMap({
     </div>
   )
 }
+
+export default TransitMap
