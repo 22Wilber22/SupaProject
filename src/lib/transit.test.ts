@@ -5,6 +5,7 @@ import {
   interpolatePointAtFraction,
   pickRelevantStop,
   planTripToDestination,
+  slicePathBetween,
 } from './transit'
 import type { DestinationRow, StopRow, VehicleStatusRow } from '../types/transit'
 
@@ -196,5 +197,14 @@ describe('pickRelevantStop', () => {
     const busPastEnd = { lat: 13.698, lng: -89.198 }
     const user = { lat: 13.701, lng: -89.2398 }
     expect(pickRelevantStop(DEMO_PATH, DEMO_STOPS, busPastEnd, user)?.seq).toBe(6)
+  })
+})
+
+describe('slicePathBetween', () => {
+  it('devuelve solo el tramo entre las paradas 2 y 4', () => {
+    const seg = slicePathBetween(DEMO_PATH, DEMO_STOPS[1], DEMO_STOPS[3])
+    expect(seg[0][1]).toBeCloseTo(-89.233, 3)
+    expect(seg[seg.length - 1][1]).toBeCloseTo(-89.219, 3)
+    expect(seg.length).toBe(3)
   })
 })

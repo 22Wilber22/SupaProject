@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   estimateArrival,
   getSignalStatus,
+  haversineMeters,
   pickRelevantStop,
   planTripToDestination,
   STALE_EFFECTIVE_SECONDS,
+  walkMinutes,
 } from '../lib/transit'
 import type { RealtimeConnectionState } from '../hooks/useTransitData'
 import type {
@@ -76,6 +78,7 @@ export function PassengerView({
   const [listOpen, setListOpen] = useState(false)
   const [geoMessage, setGeoMessage] = useState<string | null>(null)
   const [geoBusy, setGeoBusy] = useState(false)
+  const etaRef = useRef<HTMLDivElement | null>(null)
 
   const signal = useMemo(
     () => getSignalStatus(vehicleStatus, nowMs),
@@ -114,6 +117,13 @@ export function PassengerView({
     if (!activeStop || !selectedDestination) return null
     return planTripToDestination(stops, activeStop, selectedDestination)
   }, [stops, activeStop, selectedDestination])
+
+  const walkToBoarding = useMemo(() => {
+    if (!userPosition || !activeStop) return null
+    return Math.round(
+      haversineMeters(userPosition.lat, userPosition.lng, activeStop.lat, activeStop.lng)
+    )
+  }, [userPosition, activeStop])
 
   const isSimulated =
     Boolean(vehicleStatus?.is_active) &&
@@ -175,9 +185,13 @@ export function PassengerView({
                 (destinations[0] ? `Probá con ${destinations[0].name}` : 'Elegí un destino')}
             </span>
           </span>
-          <span className={`chevron ${destOpen ? 'chevron--open' : ''}`} aria-hidden="true">
-            ›
-          </span>
+          {selectedDestination ? (
+            <span className="dest-card__change">Cambiar</span>
+          ) : (
+            <span className={`chevron ${destOpen ? 'chevron--open' : ''}`} aria-hidden="true">
+              ›
+            </span>
+          )}
         </button>
 
         {destOpen && (
@@ -266,7 +280,53 @@ export function PassengerView({
         </ul>
       )}
 
-      <div className={`eta-card eta-card--${eta.status}`} aria-live="polite">
+      {tripPlan?.valid && (
+        <div className="trip-card">
+          <span className="trip-card__tag">RUTA DIRECTA</span>
+          <h3 className="trip-card__title">
+            {route?.name} · {route?.direction}
+          </h3>
+          <ul className="trip-card__steps">
+            <li>
+              <strong>Subí en {tripPlan.boardingStop.name}</strong>
+              <span>
+                {walkToBoarding != null
+                  ? `${walkToBoarding} m a pie · ${walkMinutes(walkToBoarding)} min desde tu zona`
+                  : 'Tu parada según por dónde viene el micro'}
+              </span>
+            </li>
+            <li>
+              <strong>Bajá en {tripPlan.alightingStop.name}</strong>
+              <span>
+                {tripPlan.walkMeters} m a pie · {walkMinutes(tripPlan.walkMeters)} min hasta{' '}
+                {tripPlan.destination.name}
+              </span>
+            </li>
+          </ul>
+          <button
+            type="button"
+            className="btn btn--primary trip-card__cta"
+            onClick={() => etaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+          >
+            Ver llegada <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      )}
+
+      {tripPlan && !tripPlan.valid && (
+        <div className="alert alert--warn" role="status">
+          <strong>Sin combinación válida en este sentido</strong>
+          <p className="small">
+            La parada de bajada tiene que venir después de tu parada de subida.
+          </p>
+        </div>
+      )}
+
+      <div
+        ref={etaRef}
+        className={`eta-card eta-card--${eta.status}`}
+        aria-live="polite"
+      >
         <div className="eta-card__meta">
           <strong>{route?.name ?? '—'}</strong>
           <span>{route?.direction ?? '—'}</span>
@@ -280,23 +340,8 @@ export function PassengerView({
         </p>
       </div>
 
-      {tripPlan && (
-        <div className={`alert ${tripPlan.valid ? 'alert--ok' : 'alert--warn'}`} role="status">
-          {tripPlan.valid ? (
-            tripPlan.reason
-          ) : (
-            <>
-              <strong>Sin combinación válida en este sentido</strong>
-              <p className="small">
-                La parada de bajada tiene que venir después de tu parada de subida.
-              </p>
-            </>
-          )}
-        </div>
-      )}
-
       <p className="muted small">
-        Realtime:{' '}
+        Recorrido y distancias aproximados · Realtime:{' '}
         {realtimeState === 'subscribed'
           ? 'conectado'
           : realtimeState === 'error'

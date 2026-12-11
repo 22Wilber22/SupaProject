@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import busIconUrl from '../assets/bus-light.svg'
+import { slicePathBetween } from '../lib/transit'
 import type {
   DestinationRow,
   RouteRow,
@@ -30,12 +31,22 @@ function makeTextEl(text: string, className: string): HTMLSpanElement {
   return el
 }
 
-function stopIcon(seq: number, variant: 'boarding' | 'alighting'): L.DivIcon {
-  return L.divIcon({
-    className: 'stop-pin-wrapper',
-    html: `<span class="stop-pin stop-pin--${variant}">${Number(seq)}</span>`,
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
+const STOP_ICON = L.divIcon({
+  className: 'stop-pin-wrapper',
+  html: '<span class="stop-dot"></span>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+})
+
+const LABEL = { permanent: true, className: 'map-label' } as const
+
+function dashedWalk(from: L.LatLngExpression, to: L.LatLngExpression, dash: string) {
+  return L.polyline([from, to], {
+    color: '#2f5fd0',
+    weight: 3,
+    opacity: 0.85,
+    dashArray: dash,
+    lineCap: 'round',
   })
 }
 
@@ -54,7 +65,7 @@ export function TransitMap({
   const mapRef = useRef<L.Map | null>(null)
   const staticLayerRef = useRef<L.LayerGroup | null>(null)
   const busLayerRef = useRef<L.LayerGroup | null>(null)
-  const fittedRouteIdRef = useRef<number | null>(null)
+  const fittedKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     const el = containerRef.current
@@ -81,7 +92,7 @@ export function TransitMap({
       mapRef.current = null
       staticLayerRef.current = null
       busLayerRef.current = null
-      fittedRouteIdRef.current = null
+      fittedKeyRef.current = null
     }
   }, [])
 
@@ -92,51 +103,53 @@ export function TransitMap({
 
     layer.clearLayers()
 
-    if (route && route.path.length > 0) {
-      const polyline = L.polyline(route.path, {
-        color: '#146149',
-        weight: 6,
-        opacity: 0.9,
+    const hasTrip = Boolean(boardingStop && alightingStop && route && route.path.length > 1)
+    const routeLine =
+      hasTrip && route && boardingStop && alightingStop
+        ? slicePathBetween(route.path, boardingStop, alightingStop)
+        : (route?.path ?? [])
+
+    if (routeLine.length > 0) {
+      L.polyline(routeLine, {
+        color: '#2e6550',
+        weight: 7,
+        opacity: 0.95,
         lineCap: 'round',
         lineJoin: 'round',
       }).addTo(layer)
-
-      if (fittedRouteIdRef.current !== route.id) {
-        map.fitBounds(polyline.getBounds(), { padding: [32, 32] })
-        fittedRouteIdRef.current = route.id
-      }
     }
+
+    const focus: L.LatLngExpression[] = []
 
     if (boardingStop) {
-      L.marker([boardingStop.lat, boardingStop.lng], {
-        icon: stopIcon(boardingStop.seq, 'boarding'),
-        zIndexOffset: 300,
-      })
+      const label = hasTrip ? '1 · Subís aquí' : `Subís aquí · ${boardingStop.name}`
+      L.marker([boardingStop.lat, boardingStop.lng], { icon: STOP_ICON, zIndexOffset: 300 })
         .addTo(layer)
-        .bindTooltip(makeTextEl(`Subí aquí · ${boardingStop.name}`, 'map-tooltip'), {
-          direction: 'top',
-          offset: [0, -18],
-          permanent: true,
-          className: 'map-label',
+        .bindTooltip(makeTextEl(label, 'map-tooltip'), {
+          ...LABEL,
+          direction: 'bottom',
+          offset: [0, 12],
         })
+      focus.push([boardingStop.lat, boardingStop.lng])
     }
 
-    if (alightingStop && alightingStop.id !== boardingStop?.id) {
-      L.marker([alightingStop.lat, alightingStop.lng], {
-        icon: stopIcon(alightingStop.seq, 'alighting'),
-        zIndexOffset: 200,
-      })
+    if (hasTrip && alightingStop) {
+      L.marker([alightingStop.lat, alightingStop.lng], { icon: STOP_ICON, zIndexOffset: 200 })
         .addTo(layer)
-        .bindTooltip(makeTextEl(`Bajá aquí · ${alightingStop.name}`, 'map-tooltip'), {
+        .bindTooltip(makeTextEl('2 · Bajás aquí', 'map-tooltip'), {
+          ...LABEL,
           direction: 'top',
-          offset: [0, -18],
-          permanent: true,
-          className: 'map-label',
+          offset: [0, -12],
         })
+      focus.push([alightingStop.lat, alightingStop.lng])
     }
 
     if (selectedDestination) {
-      L.marker([selectedDestination.lat, selectedDestination.lng], {
+      const destLatLng: L.LatLngExpression = [selectedDestination.lat, selectedDestination.lng]
+      if (hasTrip && alightingStop) {
+        dashedWalk([alightingStop.lat, alightingStop.lng], destLatLng, '6 8').addTo(layer)
+      }
+      L.marker(destLatLng, {
         icon: L.divIcon({
           className: 'dest-pin-wrapper',
           html: '<span class="dest-pin" aria-hidden="true"></span>',
@@ -145,15 +158,21 @@ export function TransitMap({
         }),
       })
         .addTo(layer)
-        .bindTooltip(makeTextEl(selectedDestination.name, 'map-tooltip'), {
+        .bindTooltip(makeTextEl('Destino', 'map-tooltip'), {
+          ...LABEL,
           direction: 'bottom',
-          offset: [0, 8],
-          className: 'map-label',
+          offset: [0, 10],
+          className: 'map-label map-label--user',
         })
+      focus.push(destLatLng)
     }
 
     if (userPosition) {
-      L.marker([userPosition.lat, userPosition.lng], {
+      const userLatLng: L.LatLngExpression = [userPosition.lat, userPosition.lng]
+      if (boardingStop) {
+        dashedWalk(userLatLng, [boardingStop.lat, boardingStop.lng], '1 8').addTo(layer)
+      }
+      L.marker(userLatLng, {
         icon: L.divIcon({
           className: 'user-pin-wrapper',
           html: '<span class="user-pin" aria-hidden="true"></span>',
@@ -164,11 +183,25 @@ export function TransitMap({
       })
         .addTo(layer)
         .bindTooltip(makeTextEl('Tu ubicación', 'map-tooltip'), {
+          ...LABEL,
           direction: 'top',
           offset: [0, -14],
-          permanent: true,
           className: 'map-label map-label--user',
         })
+      focus.push(userLatLng)
+    }
+
+    const fitKey = hasTrip
+      ? `trip:${boardingStop?.id}:${alightingStop?.id}:${userPosition ? 'u' : ''}`
+      : `route:${route?.id}:${userPosition ? 'u' : ''}`
+    if (fittedKeyRef.current !== fitKey) {
+      const bounds = hasTrip || focus.length > 1
+        ? L.latLngBounds([...focus, ...(hasTrip ? [] : routeLine)])
+        : routeLine.length > 0
+          ? L.latLngBounds(routeLine)
+          : null
+      if (bounds && bounds.isValid()) map.fitBounds(bounds, { padding: [44, 44], maxZoom: 17 })
+      fittedKeyRef.current = fitKey
     }
   }, [route, boardingStop, alightingStop, selectedDestination, userPosition])
 
@@ -217,6 +250,7 @@ export function TransitMap({
         aria-label="Mapa de la ruta, tu parada y el micro"
       />
       {simulated && <span className="map-badge">Posición simulada</span>}
+      <span className="map-caption">Mapa de la ruta</span>
     </div>
   )
 }
