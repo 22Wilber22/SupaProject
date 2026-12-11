@@ -61,6 +61,7 @@ export function DriverView({
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [driver, setDriver] = useState<DriverRow | null>(null)
+  const [profileAttempt, setProfileAttempt] = useState(0)
   const [driverLoadedFor, setDriverLoadedFor] = useState<Session | null>(null)
   const [driverError, setDriverError] = useState<string | null>(null)
 
@@ -157,12 +158,15 @@ export function DriverView({
     }
 
     let cancelled = false
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 15000)
     async function loadDriverProfile() {
       setDriverError(null)
       try {
         const { data, error } = await supabase
           .from('drivers')
           .select('user_id, display_name, vehicle_id')
+          .abortSignal(controller.signal)
           .maybeSingle()
         if (cancelled) return
         setDriverLoadedFor(session)
@@ -173,14 +177,18 @@ export function DriverView({
         setDriver(null)
         setDriverError('No pudimos cargar tu unidad. Probá de nuevo.')
         setDriverLoadedFor(session)
+      } finally {
+        window.clearTimeout(timeout)
       }
     }
 
     void loadDriverProfile()
     return () => {
       cancelled = true
+      window.clearTimeout(timeout)
+      controller.abort()
     }
-  }, [session])
+  }, [session, profileAttempt])
 
   const sendUpdate = useCallback(
     async (patch: VehicleStatusUpdateInput): Promise<boolean> => {
@@ -387,11 +395,17 @@ export function DriverView({
   if (driverError || !driver) {
     return (
       <section className="card card--dark stack">
-        <h2 className="title-dark">Cuenta sin unidad asignada</h2>
+        <h2 className="title-dark">{driverError ? 'No pudimos cargar tu unidad' : 'Cuenta sin unidad asignada'}</h2>
         <p className="alert alert--error" role="alert">
           {driverError ??
-            'Tu usuario está autenticado pero no tiene una fila asignada en drivers.'}
+            'Todavía no tenés una unidad asignada. Pedile ayuda a tu administrador.'}
         </p>
+        {driverError && (
+          <button type="button" className="btn btn--mint" onClick={() => {
+            setDriverLoadedFor(null)
+            setProfileAttempt(attempt => attempt + 1)
+          }}>Reintentar</button>
+        )}
         <button type="button" className="btn btn--dark-outline" onClick={handleSignOut}>
           Cerrar sesión
         </button>

@@ -10,7 +10,7 @@ vi.mock('../lib/supabase', () => ({ supabase: {
     getSession: async () => ({ data: { session: { user: { id: 'one' } } } }),
     onAuthStateChange: (listener: unknown) => { mock.listener = listener as typeof mock.listener; return { data: { subscription: { unsubscribe() {} } } } },
   },
-  from: () => ({ select: () => ({ maybeSingle: mock.profile }) }),
+  from: () => ({ select: () => ({ abortSignal: () => ({ maybeSingle: mock.profile }) }) }),
 } }))
 let container: HTMLDivElement
 let root: Root
