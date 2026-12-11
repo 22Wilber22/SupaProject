@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { readablePlaceName } from '../lib/placeNames'
 import { supabase } from '../lib/supabase'
 import type {
   DestinationRow,
@@ -96,8 +97,12 @@ export function useTransitData(): TransitDataState {
       }
 
       setRoutes((routesRes.data as RouteRow[] | null) ?? [])
-      setStops((stopsRes.data as StopRow[] | null) ?? [])
-      setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
+      setStops(((stopsRes.data as StopRow[] | null) ?? []).map(stop => ({
+        ...stop, name: readablePlaceName(stop.name, `Parada ${stop.seq}`),
+      })))
+      setDestinations(((destinationsRes.data as DestinationRow[] | null) ?? []).map(destination => ({
+        ...destination, name: readablePlaceName(destination.name, `Destino ${destination.id}`),
+      })))
       setVehicles((vehiclesRes.data as VehicleRow[] | null) ?? [])
       setVehicleStatus((statusRes.data as VehicleStatusRow | null) ?? null)
       setNowMs(Date.now())
