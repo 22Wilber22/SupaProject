@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
+import busIconUrl from '../assets/bus-light.svg'
+import { slicePathBetween } from '../lib/transit'
 import type {
   DestinationRow,
   RouteRow,
@@ -11,13 +13,15 @@ import type {
 
 interface TransitMapProps {
   route: RouteRow | null
-  stops: StopRow[]
   vehicle: VehicleRow | null
   vehicleStatus: VehicleStatusRow | null
   signalState: SignalStatus
-  selectedStopId: number | null
-  alightingStopId?: number | null
+  /** Única parada de subida visible (la relevante para el pasajero). */
+  boardingStop: StopRow | null
+  alightingStop?: StopRow | null
   selectedDestination?: DestinationRow | null
+  userPosition?: { lat: number; lng: number } | null
+  simulated?: boolean
 }
 
 function makeTextEl(text: string, className: string): HTMLSpanElement {
@@ -27,21 +31,41 @@ function makeTextEl(text: string, className: string): HTMLSpanElement {
   return el
 }
 
+const STOP_ICON = L.divIcon({
+  className: 'stop-pin-wrapper',
+  html: '<span class="stop-dot"></span>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+})
+
+const LABEL = { permanent: true, className: 'map-label' } as const
+
+function dashedWalk(from: L.LatLngExpression, to: L.LatLngExpression, dash: string) {
+  return L.polyline([from, to], {
+    color: '#2f5fd0',
+    weight: 3,
+    opacity: 0.85,
+    dashArray: dash,
+    lineCap: 'round',
+  })
+}
+
 export function TransitMap({
   route,
-  stops,
   vehicle,
   vehicleStatus,
   signalState,
-  selectedStopId,
-  alightingStopId = null,
+  boardingStop,
+  alightingStop = null,
   selectedDestination = null,
+  userPosition = null,
+  simulated = false,
 }: TransitMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const staticLayerRef = useRef<L.LayerGroup | null>(null)
   const busLayerRef = useRef<L.LayerGroup | null>(null)
-  const fittedRouteIdRef = useRef<number | null>(null)
+  const fittedKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     const el = containerRef.current
@@ -50,7 +74,8 @@ export function TransitMap({
     const map = L.map(el, {
       center: [13.6998, -89.2225],
       zoom: 14,
-      zoomControl: true,
+      zoomControl: false,
+      attributionControl: true,
     })
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -67,7 +92,7 @@ export function TransitMap({
       mapRef.current = null
       staticLayerRef.current = null
       busLayerRef.current = null
-      fittedRouteIdRef.current = null
+      fittedKeyRef.current = null
     }
   }, [])
 
@@ -78,59 +103,107 @@ export function TransitMap({
 
     layer.clearLayers()
 
-    if (route && route.path.length > 0) {
-      const polyline = L.polyline(route.path, {
-        color: '#0f766e',
-        weight: 5,
-        opacity: 0.85,
-      }).addTo(layer)
+    const hasTrip = Boolean(boardingStop && alightingStop && route && route.path.length > 1)
+    const routeLine =
+      hasTrip && route && boardingStop && alightingStop
+        ? slicePathBetween(route.path, boardingStop, alightingStop)
+        : (route?.path ?? [])
 
-      if (fittedRouteIdRef.current !== route.id) {
-        map.fitBounds(polyline.getBounds(), { padding: [28, 28] })
-        fittedRouteIdRef.current = route.id
-      }
+    if (routeLine.length > 0) {
+      L.polyline(routeLine, {
+        color: '#2e6550',
+        weight: 7,
+        opacity: 0.95,
+        lineCap: 'round',
+        lineJoin: 'round',
+      }).addTo(layer)
     }
 
-    for (const stop of stops) {
-      const isSelected = stop.id === selectedStopId
-      const isAlighting = stop.id === alightingStopId
-      const roleClass = isSelected
-        ? 'stop-pin--boarding'
-        : isAlighting
-          ? 'stop-pin--alighting'
-          : ''
+    const focus: L.LatLngExpression[] = []
 
-      const icon = L.divIcon({
-        className: 'stop-pin-wrapper',
-        html: `<span class="stop-pin ${roleClass}">${Number(stop.seq)}</span>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
-      })
+    if (boardingStop) {
+      const label = hasTrip ? '1 · Subís aquí' : `Subís aquí · ${boardingStop.name}`
+      L.marker([boardingStop.lat, boardingStop.lng], { icon: STOP_ICON, zIndexOffset: 300 })
+        .addTo(layer)
+        .bindTooltip(makeTextEl(label, 'map-tooltip'), {
+          ...LABEL,
+          direction: 'bottom',
+          offset: [0, 12],
+        })
+      focus.push([boardingStop.lat, boardingStop.lng])
+    }
 
-      const marker = L.marker([stop.lat, stop.lng], { icon }).addTo(layer)
-      marker.bindTooltip(makeTextEl(`${stop.seq}. ${stop.name}`, 'map-tooltip'), {
-        direction: 'top',
-        offset: [0, -12],
-      })
+    if (hasTrip && alightingStop) {
+      L.marker([alightingStop.lat, alightingStop.lng], { icon: STOP_ICON, zIndexOffset: 200 })
+        .addTo(layer)
+        .bindTooltip(makeTextEl('2 · Bajás aquí', 'map-tooltip'), {
+          ...LABEL,
+          direction: 'top',
+          offset: [0, -12],
+        })
+      focus.push([alightingStop.lat, alightingStop.lng])
     }
 
     if (selectedDestination) {
-      const destIcon = L.divIcon({
-        className: 'dest-pin-wrapper',
-        html: '<span class="dest-pin" aria-hidden="true">D</span>',
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
+      const destLatLng: L.LatLngExpression = [selectedDestination.lat, selectedDestination.lng]
+      if (hasTrip && alightingStop) {
+        dashedWalk([alightingStop.lat, alightingStop.lng], destLatLng, '6 8').addTo(layer)
+      }
+      L.marker(destLatLng, {
+        icon: L.divIcon({
+          className: 'dest-pin-wrapper',
+          html: '<span class="dest-pin" aria-hidden="true"></span>',
+          iconSize: [16, 16],
+          iconAnchor: [8, 8],
+        }),
       })
-      const destMarker = L.marker(
-        [selectedDestination.lat, selectedDestination.lng],
-        { icon: destIcon }
-      ).addTo(layer)
-      destMarker.bindTooltip(
-        makeTextEl(selectedDestination.name, 'map-tooltip'),
-        { direction: 'top', offset: [0, -12] }
-      )
+        .addTo(layer)
+        .bindTooltip(makeTextEl('Destino', 'map-tooltip'), {
+          ...LABEL,
+          direction: 'bottom',
+          offset: [0, 10],
+          className: 'map-label map-label--user',
+        })
+      focus.push(destLatLng)
     }
-  }, [route, stops, selectedStopId, alightingStopId, selectedDestination])
+
+    if (userPosition) {
+      const userLatLng: L.LatLngExpression = [userPosition.lat, userPosition.lng]
+      if (boardingStop) {
+        dashedWalk(userLatLng, [boardingStop.lat, boardingStop.lng], '1 8').addTo(layer)
+      }
+      L.marker(userLatLng, {
+        icon: L.divIcon({
+          className: 'user-pin-wrapper',
+          html: '<span class="user-pin" aria-hidden="true"></span>',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+        }),
+        zIndexOffset: 100,
+      })
+        .addTo(layer)
+        .bindTooltip(makeTextEl('Tu ubicación', 'map-tooltip'), {
+          ...LABEL,
+          direction: 'top',
+          offset: [0, -14],
+          className: 'map-label map-label--user',
+        })
+      focus.push(userLatLng)
+    }
+
+    const fitKey = hasTrip
+      ? `trip:${boardingStop?.id}:${alightingStop?.id}:${userPosition ? 'u' : ''}`
+      : `route:${route?.id}:${userPosition ? 'u' : ''}`
+    if (fittedKeyRef.current !== fitKey) {
+      const bounds = hasTrip || focus.length > 1
+        ? L.latLngBounds([...focus, ...(hasTrip ? [] : routeLine)])
+        : routeLine.length > 0
+          ? L.latLngBounds(routeLine)
+          : null
+      if (bounds && bounds.isValid()) map.fitBounds(bounds, { padding: [44, 44], maxZoom: 17 })
+      fittedKeyRef.current = fitKey
+    }
+  }, [route, boardingStop, alightingStop, selectedDestination, userPosition])
 
   useEffect(() => {
     const layer = busLayerRef.current
@@ -150,22 +223,22 @@ export function TransitMap({
     const busClass = signalState === 'stale' ? 'bus-pin--stale' : 'bus-pin--live'
     const busIcon = L.divIcon({
       className: 'bus-pin-wrapper',
-      html: `<span class="bus-pin ${busClass}">M1</span>`,
+      html: `<span class="bus-pin ${busClass}"><img src="${busIconUrl}" alt="" width="16" height="20" /></span>`,
       iconSize: [36, 36],
       iconAnchor: [18, 18],
     })
 
     const label = vehicle?.public_label ?? 'Micro 1'
     const stateText = signalState === 'stale' ? 'señal caducada' : 'en vivo'
-    const marker = L.marker([vehicleStatus.lat, vehicleStatus.lng], {
+    L.marker([vehicleStatus.lat, vehicleStatus.lng], {
       icon: busIcon,
       zIndexOffset: 500,
-    }).addTo(layer)
-
-    marker.bindTooltip(makeTextEl(`${label} (${stateText})`, 'map-tooltip'), {
-      direction: 'top',
-      offset: [0, -16],
     })
+      .addTo(layer)
+      .bindTooltip(makeTextEl(`${label} (${stateText})`, 'map-tooltip'), {
+        direction: 'top',
+        offset: [0, -16],
+      })
   }, [vehicle, vehicleStatus, signalState])
 
   return (
@@ -174,19 +247,10 @@ export function TransitMap({
         ref={containerRef}
         className="map-canvas"
         role="region"
-        aria-label="Mapa de ruta, paradas y ubicación del micro"
+        aria-label="Mapa de la ruta, tu parada y el micro"
       />
-      <div className="map-legend" aria-hidden="true">
-        <span className="legend-item">
-          <i className="dot dot--route" /> Ruta
-        </span>
-        <span className="legend-item">
-          <i className="dot dot--boarding" /> Subida
-        </span>
-        <span className="legend-item">
-          <i className="dot dot--bus" /> Micro 1
-        </span>
-      </div>
+      {simulated && <span className="map-badge">Posición simulada</span>}
+      <span className="map-caption">Mapa de la ruta</span>
     </div>
   )
 }

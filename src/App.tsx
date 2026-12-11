@@ -60,8 +60,54 @@ export function App() {
           {mode === 'home' && (
             <section className="home-screen">
               <div className="home-copy">
-                <h2>¿Cuánto Falta?</h2>
-                <p className="muted">¿Cómo vas a usar la app hoy?</p>
+                <span className="eyebrow">MICROS EN TIEMPO REAL</span>
+                <h2>Sabé cuánto falta para que pase tu micro.</h2>
+                <p className="muted">
+                  El motorista comparte su ubicación y vos ves en vivo cuándo llega a tu parada.
+                  Sin esperar a ciegas.
+                </p>
+              </div>
+
+              <div className="concept-preview" aria-hidden="true">
+                <div className="concept-preview__meta">
+                  <strong>Ruta 42</strong>
+                  <span>Hacia Centro</span>
+                  <strong className="concept-preview__stop">Parque Cuscatlán</strong>
+                </div>
+                <p className="concept-preview__eta">En 4 min</p>
+                <div className="concept-preview__track">
+                  <span className="concept-preview__bus" />
+                  <span className="concept-preview__line" />
+                  <span className="concept-preview__stop-dot" />
+                </div>
+                <p className="concept-preview__caption">Última señal hace 3 s</p>
+              </div>
+
+              <div className="concept-steps">
+                <h3 className="concept-steps__title">Cómo funciona</h3>
+                <ol>
+                  <li>
+                    <span className="concept-steps__num">1</span>
+                    <div>
+                      <strong>Decí a dónde vas</strong>
+                      <p>Elegí tu destino y la ruta que te sirve.</p>
+                    </div>
+                  </li>
+                  <li>
+                    <span className="concept-steps__num">2</span>
+                    <div>
+                      <strong>Te mostramos tu parada</strong>
+                      <p>Solo la más cercana por donde viene el micro, no todas.</p>
+                    </div>
+                  </li>
+                  <li>
+                    <span className="concept-steps__num">3</span>
+                    <div>
+                      <strong>Mirá cuánto falta</strong>
+                      <p>La llegada se actualiza en vivo con la ubicación del micro.</p>
+                    </div>
+                  </li>
+                </ol>
               </div>
 
               <div className="stack">
@@ -82,7 +128,8 @@ export function App() {
               </div>
 
               <p className="home-note">
-                Pasajero entra como invitado. Motorista inicia sesión; elegir un rol no da permisos.
+                Pasajero entra como invitado y tu ubicación no se guarda. Motorista inicia
+                sesión para compartir la posición del micro.
               </p>
             </section>
           )}
@@ -129,6 +176,7 @@ export function App() {
               vehicle={vehicle}
               vehicleStatus={vehicleStatus}
               onStatusSaved={applyLocalStatus}
+              onBack={() => setMode('home')}
             />
           )}
         </main>

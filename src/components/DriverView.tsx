@@ -17,6 +17,14 @@ interface DriverViewProps {
   vehicle: VehicleRow | null
   vehicleStatus: VehicleStatusRow | null
   onStatusSaved: (next: VehicleStatusRow) => void
+  onBack?: () => void
+}
+
+function friendlyLoginError(message: string): string {
+  if (/invalid login credentials/i.test(message)) return 'Credenciales incorrectas. Revisá tu correo y contraseña.'
+  if (/email not confirmed/i.test(message)) return 'Tu correo todavía no está confirmado.'
+  if (/fetch|network/i.test(message)) return 'Sin conexión. Probá de nuevo.'
+  return `No se pudo iniciar sesión: ${message}`
 }
 
 const SIM_STEP_FRACTION = 0.05
@@ -29,6 +37,7 @@ export function DriverView({
   vehicle,
   vehicleStatus,
   onStatusSaved,
+  onBack,
 }: DriverViewProps) {
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -166,7 +175,7 @@ export function DriverView({
 
     setLoginBusy(false)
     if (error) {
-      setLoginError(error.message)
+      setLoginError(friendlyLoginError(error.message))
       return
     }
     setPassword('')
@@ -264,51 +273,59 @@ export function DriverView({
 
   if (!session) {
     return (
-      <section className="stack">
+      <section className="stack login">
         <div className="eyebrow-block">
           <span className="eyebrow eyebrow--dark">04 / MODO CONDUCTOR</span>
           <h2 className="page-title page-title--dark">Motorista</h2>
-          <p className="muted-dark">
-            Iniciá sesión para compartir la ubicación de {vehicle?.public_label ?? 'tu unidad'}.
-          </p>
+          <p className="muted-dark">Ingresá para compartir la ubicación de tu unidad.</p>
         </div>
 
-        <div className="card card--dark">
-          <form className="stack" onSubmit={handleLogin}>
-            <label className="field field--dark">
-              <span>Correo</span>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="motorista@demo.sv"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
+        <form className="login__form" onSubmit={handleLogin}>
+          <label className="field field--dark">
+            <span>Correo</span>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="motorista@ejemplo.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
 
-            <label className="field field--dark">
-              <span>Contraseña</span>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
+          <label className="field field--dark">
+            <span>Contraseña</span>
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
 
-            {loginError && (
-              <p className="alert alert--error" role="alert">
-                No se pudo iniciar sesión: {loginError}
-              </p>
-            )}
+          {loginError && (
+            <p className="login__error" role="alert">
+              {loginError}
+            </p>
+          )}
 
+          <div className="login__actions">
             <button type="submit" className="btn btn--mint" disabled={loginBusy}>
-              {loginBusy ? 'Entrando...' : 'Entrar como motorista'}
+              {loginBusy ? 'Ingresando...' : 'Entrar'}
             </button>
-          </form>
-        </div>
+            {onBack && (
+              <button type="button" className="btn btn--dark-outline" onClick={onBack}>
+                Volver
+              </button>
+            )}
+          </div>
+        </form>
+
+        <p className="muted-dark small">
+          Solo motoristas con una unidad asignada pueden compartir ubicación. Los pasajeros no
+          necesitan cuenta.
+        </p>
       </section>
     )
   }

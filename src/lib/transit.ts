@@ -291,3 +291,66 @@ export function planTripToDestination(
     }, caminata ~${walkMeters} m).`,
   }
 }
+
+/**
+ * Elige la única parada que el pasajero necesita ver en el mapa.
+ * - Descarta las paradas por las que el micro ya pasó (según su avance sobre el trazado).
+ * - Con ubicación del pasajero: la más cercana a él entre las que el micro aún no pasó.
+ * - Sin ubicación: la próxima parada del micro.
+ * - Sin micro: la más cercana al pasajero o la primera de la ruta.
+ */
+export function pickRelevantStop(
+  path: [number, number][],
+  stops: StopRow[],
+  busPosition: { lat: number; lng: number } | null,
+  userPosition: { lat: number; lng: number } | null
+): StopRow | null {
+  if (stops.length === 0) return null
+
+  const ordered = [...stops].sort((a, b) => a.seq - b.seq)
+  let candidates = ordered
+
+  if (busPosition) {
+    const busProgress = projectPointOntoPath(path, busPosition.lat, busPosition.lng).progressMeters
+    const ahead = ordered.filter(
+      (s) =>
+        projectPointOntoPath(path, s.lat, s.lng).progressMeters >=
+        busProgress - PASSED_TOLERANCE_METERS
+    )
+    if (ahead.length > 0) candidates = ahead
+  }
+
+  if (userPosition) {
+    return findNearestStop(candidates, userPosition.lat, userPosition.lng)?.stop ?? null
+  }
+
+  return candidates[0]
+}
+
+/** Tramo del trazado entre dos puntos (proyectados sobre la ruta), en orden de recorrido. */
+export function slicePathBetween(
+  path: [number, number][],
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number }
+): [number, number][] {
+  if (path.length < 2) return path
+  const cumulative = getCumulativePathDistances(path)
+  const total = cumulative[cumulative.length - 1]
+  if (total === 0) return path
+
+  const a = projectPointOntoPath(path, from.lat, from.lng).progressMeters
+  const b = projectPointOntoPath(path, to.lat, to.lng).progressMeters
+  const [start, end] = a <= b ? [a, b] : [b, a]
+
+  const startPt = interpolatePointAtFraction(path, start / total)
+  const endPt = interpolatePointAtFraction(path, end / total)
+  const inner = path.filter((_, i) => cumulative[i] > start && cumulative[i] < end)
+  return [[startPt.lat, startPt.lng], ...inner, [endPt.lat, endPt.lng]]
+}
+
+// shortcut: caminata fija de 80 m/min
+export const WALK_METERS_PER_MINUTE = 80
+
+export function walkMinutes(meters: number): number {
+  return Math.max(1, Math.round(meters / WALK_METERS_PER_MINUTE))
+}
