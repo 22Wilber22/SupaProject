@@ -159,11 +159,12 @@ describe('planTripToDestination', () => {
     const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[2], DEST_NEAR_STOP_1)
     expect(plan.valid).toBe(false)
     expect(plan.alightingStop.seq).toBe(1)
+    expect(plan.reason).toContain('Sin combinación válida en este sentido')
   })
 
-  it('indica que ya está en la parada más cercana si sube en Parada 1 hacia Destino 2', () => {
+  it('indica sin combinación válida si sube en Parada 1 hacia Destino 2', () => {
     const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], DEST_NEAR_STOP_1)
     expect(plan.valid).toBe(false)
-    expect(plan.reason).toContain('Ya estás')
+    expect(plan.reason).toContain('Sin combinación válida en este sentido')
   })
 })

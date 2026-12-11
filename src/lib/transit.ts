@@ -273,8 +273,8 @@ export function planTripToDestination(
       stopsCount: 0,
       reason:
         alightingStop.seq === boardingStop.seq
-          ? `Ya estás en la parada más cercana a ${destination.name} (caminata ~${walkMeters} m).`
-          : `Sin combinación en este sentido: la parada más cercana (${alightingStop.name}, #${alightingStop.seq}) está antes que tu parada de subida (#${boardingStop.seq}).`,
+          ? 'Sin combinación válida en este sentido: ya estás en la parada más cercana al destino.'
+          : 'Sin combinación válida en este sentido: la parada de bajada tiene que venir después de tu parada de subida.',
     }
   }
 

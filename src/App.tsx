@@ -1,16 +1,19 @@
 import { useState } from 'react'
+import busDarkIcon from './assets/bus-dark.svg'
+import busLightIcon from './assets/bus-light.svg'
 import { DriverView } from './components/DriverView'
 import { PassengerView } from './components/PassengerView'
 import { useTransitData } from './hooks/useTransitData'
 
-type AppMode = 'passenger' | 'driver'
+type AppMode = 'home' | 'passenger' | 'driver'
 
 export function App() {
-  const [mode, setMode] = useState<AppMode>('passenger')
+  const [mode, setMode] = useState<AppMode>('home')
   const {
     loading,
     error,
     realtimeState,
+    routes,
     route,
     stops,
     destinations,
@@ -21,79 +24,115 @@ export function App() {
     applyLocalStatus,
   } = useTransitData()
 
+  const isDriverMode = mode === 'driver'
+
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div>
-          <h1>¿Cuánto Falta?</h1>
-          <p className="subtitle">San Salvador · Micro en vivo</p>
-        </div>
+    <div className={`app-viewport ${isDriverMode ? 'app-viewport--dark' : ''}`}>
+      <div className="app-shell">
+        <header className="app-header">
+          <div className="brand">
+            <div className={`brand-badge ${isDriverMode ? 'brand-badge--dark' : ''}`}>
+              <img
+                src={isDriverMode ? busDarkIcon : busLightIcon}
+                alt=""
+                width={20}
+                height={20}
+              />
+            </div>
+            <div>
+              <h1>¿Cuánto Falta?</h1>
+              <p className="subtitle">SAN SALVADOR</p>
+            </div>
+          </div>
 
-        <nav className="mode-tabs" aria-label="Modo de uso">
-          <button
-            type="button"
-            className={`tab-btn ${mode === 'passenger' ? 'tab-btn--active' : ''}`}
-            aria-pressed={mode === 'passenger'}
-            onClick={() => setMode('passenger')}
-          >
-            Pasajero
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${mode === 'driver' ? 'tab-btn--active' : ''}`}
-            aria-pressed={mode === 'driver'}
-            onClick={() => setMode('driver')}
-          >
-            Soy motorista
-          </button>
-        </nav>
-      </header>
-
-      <main className="app-main">
-        {loading && (
-          <section className="card" aria-live="polite">
-            <p className="muted">Cargando ruta y paradas desde Supabase...</p>
-          </section>
-        )}
-
-        {!loading && error && (
-          <section className="card stack" role="alert">
-            <p className="alert alert--error">
-              No se pudo cargar la información: {error}
-            </p>
-            <button type="button" className="btn btn--primary" onClick={reload}>
-              Reintentar
+          {mode !== 'home' && (
+            <button
+              type="button"
+              className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
+              onClick={() => setMode('home')}
+            >
+              ‹ Inicio
             </button>
-          </section>
-        )}
+          )}
+        </header>
 
-        {!loading && !error && !route && (
-          <section className="card">
-            <p className="muted">No hay rutas disponibles en este momento.</p>
-          </section>
-        )}
+        <main className="app-main">
+          {mode === 'home' && (
+            <section className="home-screen">
+              <div className="home-copy">
+                <h2>¿Cuánto Falta?</h2>
+                <p className="muted">¿Cómo vas a usar la app hoy?</p>
+              </div>
 
-        {!loading && !error && route && mode === 'passenger' && (
-          <PassengerView
-            route={route}
-            stops={stops}
-            destinations={destinations}
-            vehicle={vehicle}
-            vehicleStatus={vehicleStatus}
-            realtimeState={realtimeState}
-            nowMs={nowMs}
-          />
-        )}
+              <div className="stack">
+                <button
+                  type="button"
+                  className="btn btn--role-passenger"
+                  onClick={() => setMode('passenger')}
+                >
+                  Soy pasajero
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--role-driver"
+                  onClick={() => setMode('driver')}
+                >
+                  Soy motorista
+                </button>
+              </div>
 
-        {!loading && !error && route && mode === 'driver' && (
-          <DriverView
-            route={route}
-            vehicle={vehicle}
-            vehicleStatus={vehicleStatus}
-            onStatusSaved={applyLocalStatus}
-          />
-        )}
-      </main>
+              <p className="home-note">
+                Pasajero entra como invitado. Motorista inicia sesión; elegir un rol no da permisos.
+              </p>
+            </section>
+          )}
+
+          {mode !== 'home' && loading && (
+            <section className={`card ${isDriverMode ? 'card--dark' : ''}`} aria-live="polite">
+              <p className="muted">Cargando ruta y paradas desde Supabase...</p>
+            </section>
+          )}
+
+          {mode !== 'home' && !loading && error && (
+            <section className={`card stack ${isDriverMode ? 'card--dark' : ''}`} role="alert">
+              <p className="alert alert--error">
+                No se pudo cargar la información: {error}
+              </p>
+              <button type="button" className="btn btn--primary" onClick={reload}>
+                Reintentar
+              </button>
+            </section>
+          )}
+
+          {mode !== 'home' && !loading && !error && !route && (
+            <section className={`card ${isDriverMode ? 'card--dark' : ''}`}>
+              <p className="muted">No hay rutas disponibles en este momento.</p>
+            </section>
+          )}
+
+          {mode === 'passenger' && !loading && !error && route && (
+            <PassengerView
+              route={route}
+              stops={stops}
+              destinations={destinations}
+              vehicle={vehicle}
+              vehicleStatus={vehicleStatus}
+              realtimeState={realtimeState}
+              nowMs={nowMs}
+            />
+          )}
+
+          {mode === 'driver' && !loading && !error && route && (
+            <DriverView
+              routes={routes}
+              route={route}
+              vehicle={vehicle}
+              vehicleStatus={vehicleStatus}
+              onStatusSaved={applyLocalStatus}
+            />
+          )}
+        </main>
+      </div>
     </div>
   )
 }

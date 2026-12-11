@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { interpolatePointAtFraction } from '../lib/transit'
@@ -12,6 +12,7 @@ import type {
 } from '../types/transit'
 
 interface DriverViewProps {
+  routes: RouteRow[]
   route: RouteRow | null
   vehicle: VehicleRow | null
   vehicleStatus: VehicleStatusRow | null
@@ -23,6 +24,7 @@ const SIM_INTERVAL_MS = 2500
 const GPS_THROTTLE_MS = 3000
 
 export function DriverView({
+  routes,
   route,
   vehicle,
   vehicleStatus,
@@ -38,6 +40,11 @@ export function DriverView({
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
 
+  const [selectedRouteId, setSelectedRouteId] = useState<number>(
+    () => vehicle?.route_id ?? route?.id ?? routes[0]?.id ?? 1
+  )
+  const [routeConfirmed, setRouteConfirmed] = useState(false)
+
   const [txBusy, setTxBusy] = useState(false)
   const [txError, setTxError] = useState<string | null>(null)
   const [gpsActive, setGpsActive] = useState(false)
@@ -48,6 +55,11 @@ export function DriverView({
   const simTimerRef = useRef<number | null>(null)
   const lastGpsSentMsRef = useRef(0)
   const simFractionRef = useRef(0)
+
+  const selectedRoute = useMemo(
+    () => routes.find((r) => r.id === selectedRouteId) ?? route,
+    [routes, selectedRouteId, route]
+  )
 
   const clearTransmitters = useCallback(() => {
     if (watchIdRef.current !== null) {
@@ -75,6 +87,7 @@ export function DriverView({
       if (!nextSession) {
         clearTransmitters()
         setDriver(null)
+        setRouteConfirmed(false)
       }
     })
 
@@ -161,19 +174,21 @@ export function DriverView({
 
   const handleSignOut = async () => {
     clearTransmitters()
+    setRouteConfirmed(false)
     await supabase.auth.signOut()
   }
 
   const pushSimStep = useCallback(
     async (nextFraction: number) => {
-      if (!route || route.path.length === 0) {
+      const targetRoute = selectedRoute
+      if (!targetRoute || targetRoute.path.length === 0) {
         setTxError('No hay trazado cargado para simular.')
         return
       }
       const wrapped = nextFraction > 1 ? 0 : nextFraction
       simFractionRef.current = wrapped
       setSimFraction(wrapped)
-      const point = interpolatePointAtFraction(route.path, wrapped)
+      const point = interpolatePointAtFraction(targetRoute.path, wrapped)
       await sendUpdate({
         lat: Number(point.lat.toFixed(6)),
         lng: Number(point.lng.toFixed(6)),
@@ -181,10 +196,11 @@ export function DriverView({
         is_active: true,
       })
     },
-    [route, sendUpdate]
+    [selectedRoute, sendUpdate]
   )
 
   const handleStartSim = () => {
+    if (!routeConfirmed) return
     clearTransmitters()
     setSimActive(true)
     void pushSimStep(simFractionRef.current)
@@ -196,6 +212,7 @@ export function DriverView({
   }
 
   const handleStartGps = () => {
+    if (!routeConfirmed) return
     if (!('geolocation' in navigator)) {
       setTxError('Este navegador no soporta geolocalización.')
       return
@@ -234,70 +251,77 @@ export function DriverView({
     await sendUpdate({ is_active: false, source: activeSource })
   }
 
+  const isSimulatedActive =
+    Boolean(vehicleStatus?.is_active) && vehicleStatus?.source === 'sim'
+
   if (authLoading) {
     return (
-      <section className="card" aria-live="polite">
-        <p className="muted">Verificando sesión de motorista...</p>
+      <section className="card card--dark" aria-live="polite">
+        <p className="muted-dark">Verificando sesión de motorista...</p>
       </section>
     )
   }
 
   if (!session) {
     return (
-      <section className="card">
-        <h2>Acceso de motorista</h2>
-        <p className="muted">
-          Iniciá sesión con tu cuenta autorizada para transmitir la ubicación de{' '}
-          {vehicle?.public_label ?? 'tu unidad'}.
-        </p>
+      <section className="stack">
+        <div className="eyebrow-block">
+          <span className="eyebrow eyebrow--dark">04 / MODO CONDUCTOR</span>
+          <h2 className="page-title page-title--dark">Motorista</h2>
+          <p className="muted-dark">
+            Iniciá sesión para compartir la ubicación de {vehicle?.public_label ?? 'tu unidad'}.
+          </p>
+        </div>
 
-        <form className="stack" onSubmit={handleLogin}>
-          <label className="field">
-            <span>Correo</span>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              placeholder="motorista@demo.sv"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
+        <div className="card card--dark">
+          <form className="stack" onSubmit={handleLogin}>
+            <label className="field field--dark">
+              <span>Correo</span>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="motorista@demo.sv"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
 
-          <label className="field">
-            <span>Contraseña</span>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+            <label className="field field--dark">
+              <span>Contraseña</span>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
 
-          {loginError && (
-            <p className="alert alert--error" role="alert">
-              No se pudo iniciar sesión: {loginError}
-            </p>
-          )}
+            {loginError && (
+              <p className="alert alert--error" role="alert">
+                No se pudo iniciar sesión: {loginError}
+              </p>
+            )}
 
-          <button type="submit" className="btn btn--primary" disabled={loginBusy}>
-            {loginBusy ? 'Entrando...' : 'Entrar como motorista'}
-          </button>
-        </form>
+            <button type="submit" className="btn btn--mint" disabled={loginBusy}>
+              {loginBusy ? 'Entrando...' : 'Entrar como motorista'}
+            </button>
+          </form>
+        </div>
       </section>
     )
   }
 
   if (driverError || !driver) {
     return (
-      <section className="card stack">
-        <h2>Cuenta sin unidad asignada</h2>
+      <section className="card card--dark stack">
+        <h2 className="title-dark">Cuenta sin unidad asignada</h2>
         <p className="alert alert--error" role="alert">
           {driverError ??
             'Tu usuario está autenticado pero no tiene una fila asignada en drivers.'}
         </p>
-        <button type="button" className="btn btn--secondary" onClick={handleSignOut}>
+        <button type="button" className="btn btn--dark-outline" onClick={handleSignOut}>
           Cerrar sesión
         </button>
       </section>
@@ -306,40 +330,118 @@ export function DriverView({
 
   return (
     <section className="stack">
-      <div className="card stack">
+      <div className="row-between">
+        <div className="eyebrow-block">
+          <span className="eyebrow eyebrow--dark">04 / MODO CONDUCTOR</span>
+          <h2 className="page-title page-title--dark">Motorista</h2>
+          <p className="muted-dark">Compartí la ubicación solo durante el viaje.</p>
+        </div>
+        {isSimulatedActive && (
+          <span className="pill pill--sim">Datos simulados</span>
+        )}
+      </div>
+
+      <div className="card card--dark stack">
         <div className="row-between">
           <div>
-            <h2>{driver.display_name}</h2>
-            <p className="muted">
-              Unidad asignada: <strong>{vehicle?.public_label ?? `Micro ${driver.vehicle_id}`}</strong>
+            <h3 className="title-dark">{driver.display_name}</h3>
+            <p className="muted-dark">
+              {vehicle?.public_label ?? `Micro ${driver.vehicle_id}`} ·{' '}
+              {selectedRoute?.name ?? '—'} · {selectedRoute?.direction ?? '—'}
             </p>
           </div>
-          <button type="button" className="btn btn--ghost" onClick={handleSignOut}>
+          <button type="button" className="btn btn--dark-ghost" onClick={handleSignOut}>
             Salir
           </button>
         </div>
 
+        <div className="chip-status">
+          <span
+            className={`status-dot ${
+              vehicleStatus?.is_active ? 'status-dot--live' : 'status-dot--off'
+            }`}
+          />
+          {vehicleStatus?.is_active
+            ? `Enviando · última señal ${new Date(
+                vehicleStatus.updated_at
+              ).toLocaleTimeString('es-SV')}`
+            : 'Detenido · sin transmisión activa'}
+        </div>
+      </div>
+
+      <div className="card card--dark stack">
+        <label className="field field--dark">
+          <span>Elegí tu ruta</span>
+          <select
+            value={selectedRouteId}
+            onChange={(e) => {
+              setSelectedRouteId(Number(e.target.value))
+              setRouteConfirmed(false)
+            }}
+            disabled={routes.length === 0}
+          >
+            {routes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} · {r.direction}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="row-between">
+          <button
+            type="button"
+            className="btn btn--mint"
+            onClick={() => setRouteConfirmed(true)}
+            disabled={routes.length === 0 || routeConfirmed}
+          >
+            {routeConfirmed ? 'Ruta confirmada' : 'Confirmar ruta'}
+          </button>
+          <span className="muted-dark small">
+            {routeConfirmed
+              ? 'Listo para compartir ubicación'
+              : 'Confirmá la ruta para habilitar GPS/simulador'}
+          </span>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className={`btn ${gpsActive ? 'btn--mint' : 'btn--dark-primary'}`}
+        onClick={handleStartGps}
+        disabled={!routeConfirmed || (txBusy && !gpsActive)}
+      >
+        {gpsActive ? 'Compartiendo ubicación (GPS)...' : 'Compartir ubicación'}
+      </button>
+
+      <button
+        type="button"
+        className="btn btn--dark-outline"
+        onClick={handleStop}
+        disabled={txBusy}
+      >
+        Detener
+      </button>
+
+      <div className="card card--dark stack">
+        <div className="row-between">
+          <h3 className="title-dark">Simulador de recorrido</h3>
+          {isSimulatedActive && (
+            <span className="pill pill--sim">Datos simulados</span>
+          )}
+        </div>
+        <p className="muted-dark small">
+          {simActive
+            ? `Simulación automática activa (${Math.round(simFraction * 100)}%)`
+            : `Avance manual sobre ${selectedRoute?.name ?? 'la ruta'} (${Math.round(
+                simFraction * 100
+              )}%).`}
+        </p>
+
         <div className="driver-actions">
           <button
             type="button"
-            className={`btn ${gpsActive ? 'btn--active' : 'btn--primary'}`}
-            onClick={handleStartGps}
-            disabled={txBusy && !gpsActive}
-          >
-            {gpsActive ? 'GPS transmitiendo...' : 'Transmitir GPS'}
-          </button>
-
-          <button
-            type="button"
-            className={`btn ${simActive ? 'btn--active' : 'btn--secondary'}`}
-            onClick={simActive ? clearTransmitters : handleStartSim}
-          >
-            {simActive ? 'Pausar simulador' : 'Iniciar simulador'}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn--secondary"
+            className="btn btn--dark-secondary"
             onClick={() =>
               void pushSimStep(
                 simFractionRef.current + SIM_STEP_FRACTION > 1
@@ -347,18 +449,18 @@ export function DriverView({
                   : simFractionRef.current + SIM_STEP_FRACTION
               )
             }
-            disabled={txBusy || !route}
+            disabled={!routeConfirmed || txBusy || !selectedRoute}
           >
-            Avanzar un punto ({Math.round(simFraction * 100)}%)
+            Avanzar
           </button>
 
           <button
             type="button"
-            className="btn btn--danger"
-            onClick={handleStop}
-            disabled={txBusy}
+            className={`btn ${simActive ? 'btn--mint' : 'btn--dark-secondary'}`}
+            onClick={simActive ? clearTransmitters : handleStartSim}
+            disabled={!routeConfirmed}
           >
-            Detener servicio
+            {simActive ? 'Pausar' : 'Auto'}
           </button>
         </div>
 
@@ -366,36 +468,6 @@ export function DriverView({
           <p className="alert alert--error" role="alert">
             Error al actualizar estado: {txError}
           </p>
-        )}
-      </div>
-
-      <div className="card stack">
-        <h3>Estado guardado en Supabase</h3>
-        {vehicleStatus ? (
-          <dl className="status-grid">
-            <div>
-              <dt>Activo</dt>
-              <dd>{vehicleStatus.is_active ? 'Sí' : 'No'}</dd>
-            </div>
-            <div>
-              <dt>Fuente</dt>
-              <dd>{vehicleStatus.source === 'sim' ? 'Simulador' : 'GPS'}</dd>
-            </div>
-            <div>
-              <dt>Coordenadas</dt>
-              <dd>
-                {vehicleStatus.lat != null && vehicleStatus.lng != null
-                  ? `${vehicleStatus.lat.toFixed(5)}, ${vehicleStatus.lng.toFixed(5)}`
-                  : 'Sin coordenadas'}
-              </dd>
-            </div>
-            <div>
-              <dt>Última señal (servidor)</dt>
-              <dd>{new Date(vehicleStatus.updated_at).toLocaleTimeString('es-SV')}</dd>
-            </div>
-          </dl>
-        ) : (
-          <p className="muted">Sin datos de unidad.</p>
         )}
       </div>
     </section>

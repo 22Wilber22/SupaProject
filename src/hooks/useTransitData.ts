@@ -14,6 +14,7 @@ export interface TransitDataState {
   loading: boolean
   error: string | null
   realtimeState: RealtimeConnectionState
+  routes: RouteRow[]
   route: RouteRow | null
   stops: StopRow[]
   destinations: DestinationRow[]
@@ -31,7 +32,7 @@ export function useTransitData(): TransitDataState {
   const [error, setError] = useState<string | null>(null)
   const [realtimeState, setRealtimeState] =
     useState<RealtimeConnectionState>('connecting')
-  const [route, setRoute] = useState<RouteRow | null>(null)
+  const [routes, setRoutes] = useState<RouteRow[]>([])
   const [stops, setStops] = useState<StopRow[]>([])
   const [destinations, setDestinations] = useState<DestinationRow[]>([])
   const [vehicle, setVehicle] = useState<VehicleRow | null>(null)
@@ -93,7 +94,7 @@ export function useTransitData(): TransitDataState {
         return
       }
 
-      setRoute((routesRes.data?.[0] as RouteRow | undefined) ?? null)
+      setRoutes((routesRes.data as RouteRow[] | null) ?? [])
       setStops((stopsRes.data as StopRow[] | null) ?? [])
       setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
       setVehicle((vehiclesRes.data?.[0] as VehicleRow | undefined) ?? null)
@@ -145,7 +146,8 @@ export function useTransitData(): TransitDataState {
     loading,
     error,
     realtimeState,
-    route,
+    routes,
+    route: routes[0] ?? null,
     stops,
     destinations,
     vehicle,

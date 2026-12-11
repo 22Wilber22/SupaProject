@@ -26,15 +26,6 @@ interface PassengerViewProps {
   nowMs: number
 }
 
-function formatSignalLabel(
-  state: 'live' | 'stale' | 'inactive',
-  source: 'gps' | 'sim' | undefined
-): string {
-  if (state === 'inactive') return 'Sin servicio activo'
-  if (state === 'stale') return 'Señal caducada'
-  return source === 'sim' ? 'En vivo · Simulador' : 'En vivo · GPS'
-}
-
 export function PassengerView({
   route,
   stops,
@@ -83,6 +74,11 @@ export function PassengerView({
     return planTripToDestination(stops, activeStop, selectedDestination)
   }, [stops, activeStop, selectedDestination])
 
+  const showSimulatedBanner =
+    Boolean(vehicleStatus?.is_active) &&
+    signal.state === 'live' &&
+    vehicleStatus?.source === 'sim'
+
   const handleUseMyLocation = () => {
     if (!('geolocation' in navigator)) {
       setGeoMessage('Tu navegador no permite geolocalización.')
@@ -118,23 +114,28 @@ export function PassengerView({
 
   return (
     <section className="stack">
+      <div className="eyebrow-block">
+        <span className="eyebrow">02 / PARADAS</span>
+        <h2 className="page-title">Mapa</h2>
+        <p className="muted">Tocá una parada para ver su llegada.</p>
+      </div>
+
       <div className="card stack">
         <div className="row-between">
           <div>
-            <h2>{route?.name ?? 'Ruta'}</h2>
+            <h3>{route?.name ?? '—'}</h3>
             <p className="muted">
-              Sentido: <strong>{route?.direction ?? '—'}</strong> ·{' '}
-              {vehicle?.public_label ?? 'Micro 1'}
+              {route?.direction ?? '—'} · {vehicle?.public_label ?? '—'}
             </p>
           </div>
-          <span className={`pill pill--${signal.state}`}>
-            {formatSignalLabel(signal.state, vehicleStatus?.source)}
-          </span>
+          {showSimulatedBanner && (
+            <span className="pill pill--sim">Datos simulados</span>
+          )}
         </div>
 
         <div className="stop-picker">
           <label className="field">
-            <span>Tu parada de subida</span>
+            <span>Parada de subida</span>
             <select
               value={activeStop?.id ?? ''}
               onChange={(e) => setSelectedStopId(Number(e.target.value))}
@@ -161,20 +162,13 @@ export function PassengerView({
         {geoMessage && <p className="muted small">{geoMessage}</p>}
 
         <div className={`eta-box eta-box--${eta.status}`} aria-live="polite">
-          {eta.status === 'inactive' && (
+          {(eta.status === 'inactive' || eta.status === 'stale') && (
             <>
-              <p className="eta-main">El micro aún no está en ruta</p>
+              <p className="eta-main">Sin estimación</p>
               <p className="muted">
-                Cuando el motorista active GPS o simulador, lo verás aquí en tiempo real.
-              </p>
-            </>
-          )}
-
-          {eta.status === 'stale' && (
-            <>
-              <p className="eta-main">Señal caducada (hace {eta.ageSeconds} s)</p>
-              <p className="muted">
-                No se recibió señal en los últimos {STALE_EFFECTIVE_SECONDS} s; no mostramos un ETA engañoso.
+                {eta.status === 'stale'
+                  ? `Señal caducada hace ${eta.ageSeconds} s (límite ${STALE_EFFECTIVE_SECONDS} s).`
+                  : 'El micro está detenido o sin señal activa.'}
               </p>
             </>
           )}
@@ -190,17 +184,17 @@ export function PassengerView({
             <>
               <p className="eta-main">El micro ya pasó por esta parada</p>
               <p className="muted">
-                Última señal hace {eta.ageSeconds} s en sentido {route?.direction}.
+                Última señal hace {eta.ageSeconds} s ({route?.direction}).
               </p>
             </>
           )}
 
           {eta.status === 'en_route' && (
             <>
-              <p className="eta-main">Falta aprox. {eta.etaMinutes} min</p>
+              <p className="eta-main">En {eta.etaMinutes} min</p>
               <p className="muted">
                 A ~{eta.distanceMeters} m ({eta.stopsRemaining}{' '}
-                {eta.stopsRemaining === 1 ? 'parada' : 'paradas'}) · señal hace{' '}
+                {eta.stopsRemaining === 1 ? 'parada' : 'paradas'}) · última señal hace{' '}
                 {eta.ageSeconds} s.
               </p>
             </>
@@ -217,10 +211,21 @@ export function PassengerView({
         </p>
       </div>
 
+      <TransitMap
+        route={route}
+        stops={stops}
+        vehicle={vehicle}
+        vehicleStatus={vehicleStatus}
+        signalState={signal.state}
+        selectedStopId={activeStop?.id ?? null}
+        alightingStopId={tripPlan?.valid ? tripPlan.alightingStop.id : null}
+        selectedDestination={selectedDestination}
+      />
+
       <div className="card stack">
-        <h2>¿A dónde vas?</h2>
+        <h3>¿A dónde vas?</h3>
         <label className="field">
-          <span>Elegí un destino</span>
+          <span>Destino</span>
           <select
             value={selectedDestId}
             onChange={(e) =>
@@ -241,21 +246,19 @@ export function PassengerView({
             className={`alert ${tripPlan.valid ? 'alert--ok' : 'alert--warn'}`}
             role="status"
           >
-            {tripPlan.reason}
+            {tripPlan.valid ? (
+              tripPlan.reason
+            ) : (
+              <>
+                <strong>Sin combinación válida en este sentido</strong>
+                <p className="small">
+                  La parada de bajada tiene que venir después de tu parada de subida.
+                </p>
+              </>
+            )}
           </div>
         )}
       </div>
-
-      <TransitMap
-        route={route}
-        stops={stops}
-        vehicle={vehicle}
-        vehicleStatus={vehicleStatus}
-        signalState={signal.state}
-        selectedStopId={activeStop?.id ?? null}
-        alightingStopId={tripPlan?.valid ? tripPlan.alightingStop.id : null}
-        selectedDestination={selectedDestination}
-      />
     </section>
   )
 }
