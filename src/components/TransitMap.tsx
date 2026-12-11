@@ -1,13 +1,18 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import type {
-  DestinationRow,
   RouteRow,
   SignalStatus,
   StopRow,
   VehicleRow,
   VehicleStatusRow,
 } from '../types/transit'
+
+interface MapPlaceMarker {
+  name: string
+  lat: number
+  lng: number
+}
 
 interface TransitMapProps {
   route: RouteRow | null
@@ -17,7 +22,8 @@ interface TransitMapProps {
   signalState: SignalStatus
   selectedStopId: number | null
   alightingStopId?: number | null
-  selectedDestination?: DestinationRow | null
+  selectedDestination?: MapPlaceMarker | null
+  variant?: 'full' | 'mini'
 }
 
 function makeTextEl(text: string, className: string): HTMLSpanElement {
@@ -36,12 +42,14 @@ export function TransitMap({
   selectedStopId,
   alightingStopId = null,
   selectedDestination = null,
+  variant = 'full',
 }: TransitMapProps) {
+  const isMini = variant === 'mini'
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const staticLayerRef = useRef<L.LayerGroup | null>(null)
   const busLayerRef = useRef<L.LayerGroup | null>(null)
-  const fittedRouteIdRef = useRef<number | null>(null)
+  const fittedKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     const el = containerRef.current
@@ -50,7 +58,14 @@ export function TransitMap({
     const map = L.map(el, {
       center: [13.6998, -89.2225],
       zoom: 14,
-      zoomControl: true,
+      zoomControl: !isMini,
+      attributionControl: !isMini,
+      dragging: !isMini,
+      scrollWheelZoom: !isMini,
+      doubleClickZoom: !isMini,
+      touchZoom: !isMini,
+      boxZoom: !isMini,
+      keyboard: !isMini,
     })
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -67,9 +82,9 @@ export function TransitMap({
       mapRef.current = null
       staticLayerRef.current = null
       busLayerRef.current = null
-      fittedRouteIdRef.current = null
+      fittedKeyRef.current = null
     }
-  }, [])
+  }, [isMini])
 
   useEffect(() => {
     const map = mapRef.current
@@ -78,17 +93,15 @@ export function TransitMap({
 
     layer.clearLayers()
 
+    const boundsPoints: [number, number][] = []
+
     if (route && route.path.length > 0) {
-      const polyline = L.polyline(route.path, {
+      L.polyline(route.path, {
         color: '#0f766e',
-        weight: 5,
+        weight: isMini ? 4 : 5,
         opacity: 0.85,
       }).addTo(layer)
-
-      if (fittedRouteIdRef.current !== route.id) {
-        map.fitBounds(polyline.getBounds(), { padding: [28, 28] })
-        fittedRouteIdRef.current = route.id
-      }
+      boundsPoints.push(...route.path)
     }
 
     for (const stop of stops) {
@@ -107,11 +120,19 @@ export function TransitMap({
         iconAnchor: [14, 14],
       })
 
-      const marker = L.marker([stop.lat, stop.lng], { icon }).addTo(layer)
-      marker.bindTooltip(makeTextEl(`${stop.seq}. ${stop.name}`, 'map-tooltip'), {
-        direction: 'top',
-        offset: [0, -12],
-      })
+      const marker = L.marker([stop.lat, stop.lng], {
+        icon,
+        interactive: !isMini,
+      }).addTo(layer)
+      if (!isMini) {
+        marker.bindTooltip(makeTextEl(`${stop.seq}. ${stop.name}`, 'map-tooltip'), {
+          direction: 'top',
+          offset: [0, -12],
+        })
+      }
+      if (isMini) {
+        boundsPoints.push([stop.lat, stop.lng])
+      }
     }
 
     if (selectedDestination) {
@@ -123,14 +144,26 @@ export function TransitMap({
       })
       const destMarker = L.marker(
         [selectedDestination.lat, selectedDestination.lng],
-        { icon: destIcon }
+        { icon: destIcon, interactive: !isMini }
       ).addTo(layer)
-      destMarker.bindTooltip(
-        makeTextEl(selectedDestination.name, 'map-tooltip'),
-        { direction: 'top', offset: [0, -12] }
-      )
+      if (!isMini) {
+        destMarker.bindTooltip(
+          makeTextEl(selectedDestination.name, 'map-tooltip'),
+          { direction: 'top', offset: [0, -12] }
+        )
+      }
     }
-  }, [route, stops, selectedStopId, alightingStopId, selectedDestination])
+
+    const fitKey = `${route?.id ?? 'none'}:${
+      isMini ? stops.map((s) => s.id).join(',') : 'full'
+    }`
+    if (boundsPoints.length > 0 && fittedKeyRef.current !== fitKey) {
+      map.fitBounds(L.latLngBounds(boundsPoints), {
+        padding: isMini ? [18, 18] : [28, 28],
+      })
+      fittedKeyRef.current = fitKey
+    }
+  }, [route, stops, selectedStopId, alightingStopId, selectedDestination, isMini])
 
   useEffect(() => {
     const layer = busLayerRef.current
@@ -160,33 +193,42 @@ export function TransitMap({
     const marker = L.marker([vehicleStatus.lat, vehicleStatus.lng], {
       icon: busIcon,
       zIndexOffset: 500,
+      interactive: !isMini,
     }).addTo(layer)
 
-    marker.bindTooltip(makeTextEl(`${label} (${stateText})`, 'map-tooltip'), {
-      direction: 'top',
-      offset: [0, -16],
-    })
-  }, [vehicle, vehicleStatus, signalState])
+    if (!isMini) {
+      marker.bindTooltip(makeTextEl(`${label} (${stateText})`, 'map-tooltip'), {
+        direction: 'top',
+        offset: [0, -16],
+      })
+    }
+  }, [vehicle, vehicleStatus, signalState, isMini])
 
   return (
-    <div className="map-shell">
+    <div className={`map-shell ${isMini ? 'map-shell--mini' : ''}`}>
       <div
         ref={containerRef}
-        className="map-canvas"
+        className={`map-canvas ${isMini ? 'map-canvas--mini' : ''}`}
         role="region"
-        aria-label="Mapa de ruta, paradas y ubicación del micro"
+        aria-label={
+          isMini
+            ? 'Minimapa de paradas favoritas y ubicación del micro'
+            : 'Mapa de ruta, paradas y ubicación del micro'
+        }
       />
-      <div className="map-legend" aria-hidden="true">
-        <span className="legend-item">
-          <i className="dot dot--route" /> Ruta
-        </span>
-        <span className="legend-item">
-          <i className="dot dot--boarding" /> Subida
-        </span>
-        <span className="legend-item">
-          <i className="dot dot--bus" /> Micro 1
-        </span>
-      </div>
+      {!isMini && (
+        <div className="map-legend" aria-hidden="true">
+          <span className="legend-item">
+            <i className="dot dot--route" /> Ruta
+          </span>
+          <span className="legend-item">
+            <i className="dot dot--boarding" /> Subida
+          </span>
+          <span className="legend-item">
+            <i className="dot dot--bus" /> Micro 1
+          </span>
+        </div>
+      )}
     </div>
   )
 }

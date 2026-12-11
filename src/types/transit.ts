@@ -73,3 +73,18 @@ export interface TripPlan {
   stopsCount: number
   reason: string
 }
+
+export interface FavoritaItem {
+  stop_id: number
+  route_id: number
+  added_at: string
+  uses: number
+}
+
+export interface PlaceSearchResult {
+  kind: 'destination' | 'stop'
+  id: number
+  name: string
+  lat: number
+  lng: number
+}

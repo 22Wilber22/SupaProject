@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   estimateArrival,
+  filterPlaces,
   findNearestStop,
   getSignalStatus,
   planTripToDestination,
@@ -9,6 +10,7 @@ import {
 import type { RealtimeConnectionState } from '../hooks/useTransitData'
 import type {
   DestinationRow,
+  PlaceSearchResult,
   RouteRow,
   StopRow,
   VehicleRow,
@@ -24,6 +26,10 @@ interface PassengerViewProps {
   vehicleStatus: VehicleStatusRow | null
   realtimeState: RealtimeConnectionState
   nowMs: number
+  selectedStopId: number | null
+  onSelectStop: (stop: StopRow) => void
+  isFav: (stopId: number, routeId: number) => boolean
+  onToggleFav: (stop: StopRow) => void
 }
 
 export function PassengerView({
@@ -34,11 +40,13 @@ export function PassengerView({
   vehicleStatus,
   realtimeState,
   nowMs,
+  selectedStopId,
+  onSelectStop,
+  isFav,
+  onToggleFav,
 }: PassengerViewProps) {
-  const [selectedStopId, setSelectedStopId] = useState<number | null>(
-    () => stops[0]?.id ?? null
-  )
-  const [selectedDestId, setSelectedDestId] = useState<number | ''>('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedPlace, setSelectedPlace] = useState<PlaceSearchResult | null>(null)
   const [geoMessage, setGeoMessage] = useState<string | null>(null)
   const [geoBusy, setGeoBusy] = useState(false)
 
@@ -46,11 +54,6 @@ export function PassengerView({
     if (stops.length === 0) return null
     return stops.find((s) => s.id === selectedStopId) ?? stops[0]
   }, [stops, selectedStopId])
-
-  const selectedDestination = useMemo(() => {
-    if (selectedDestId === '') return null
-    return destinations.find((d) => d.id === selectedDestId) ?? null
-  }, [destinations, selectedDestId])
 
   const signal = useMemo(
     () => getSignalStatus(vehicleStatus, nowMs),
@@ -69,15 +72,29 @@ export function PassengerView({
     [route, stops, activeStop, vehicleStatus, nowMs]
   )
 
+  const filteredPlaces = useMemo(
+    () => filterPlaces(destinations, stops, searchQuery),
+    [destinations, stops, searchQuery]
+  )
+
   const tripPlan = useMemo(() => {
-    if (!activeStop || !selectedDestination) return null
-    return planTripToDestination(stops, activeStop, selectedDestination)
-  }, [stops, activeStop, selectedDestination])
+    if (!activeStop || !selectedPlace) return null
+    return planTripToDestination(stops, activeStop, {
+      id: selectedPlace.id,
+      name: selectedPlace.name,
+      lat: selectedPlace.lat,
+      lng: selectedPlace.lng,
+    })
+  }, [stops, activeStop, selectedPlace])
 
   const showSimulatedBanner =
     Boolean(vehicleStatus?.is_active) &&
     signal.state === 'live' &&
     vehicleStatus?.source === 'sim'
+
+  const activeIsFavorite = activeStop
+    ? isFav(activeStop.id, activeStop.route_id)
+    : false
 
   const handleUseMyLocation = () => {
     if (!('geolocation' in navigator)) {
@@ -99,7 +116,7 @@ export function PassengerView({
           setGeoMessage('No hay paradas cargadas.')
           return
         }
-        setSelectedStopId(nearest.stop.id)
+        onSelectStop(nearest.stop)
         setGeoMessage(
           `Parada más cercana: ${nearest.stop.name} (~${nearest.distanceMeters} m, solo en tu dispositivo).`
         )
@@ -128,9 +145,26 @@ export function PassengerView({
               {route?.direction ?? '—'} · {vehicle?.public_label ?? '—'}
             </p>
           </div>
-          {showSimulatedBanner && (
-            <span className="pill pill--sim">Datos simulados</span>
-          )}
+          <div className="header-badges">
+            {showSimulatedBanner && (
+              <span className="pill pill--sim">Datos simulados</span>
+            )}
+            {activeStop && (
+              <button
+                type="button"
+                className={`star-btn ${activeIsFavorite ? 'star-btn--active' : ''}`}
+                aria-pressed={activeIsFavorite}
+                aria-label={
+                  activeIsFavorite
+                    ? `Quitar ${activeStop.name} de favoritas`
+                    : `Guardar ${activeStop.name} en favoritas`
+                }
+                onClick={() => onToggleFav(activeStop)}
+              >
+                {activeIsFavorite ? '★' : '☆'}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="stop-picker">
@@ -138,7 +172,10 @@ export function PassengerView({
             <span>Parada de subida</span>
             <select
               value={activeStop?.id ?? ''}
-              onChange={(e) => setSelectedStopId(Number(e.target.value))}
+              onChange={(e) => {
+                const chosen = stops.find((s) => s.id === Number(e.target.value))
+                if (chosen) onSelectStop(chosen)
+              }}
               disabled={stops.length === 0}
             >
               {stops.map((stop) => (
@@ -219,27 +256,55 @@ export function PassengerView({
         signalState={signal.state}
         selectedStopId={activeStop?.id ?? null}
         alightingStopId={tripPlan?.valid ? tripPlan.alightingStop.id : null}
-        selectedDestination={selectedDestination}
+        selectedDestination={selectedPlace}
       />
 
       <div className="card stack">
         <h3>¿A dónde vas?</h3>
         <label className="field">
-          <span>Destino</span>
-          <select
-            value={selectedDestId}
-            onChange={(e) =>
-              setSelectedDestId(e.target.value === '' ? '' : Number(e.target.value))
-            }
-          >
-            <option value="">Elegí un destino...</option>
-            {destinations.map((dest) => (
-              <option key={dest.id} value={dest.id}>
-                {dest.name}
-              </option>
-            ))}
-          </select>
+          <span>Buscá un destino o parada</span>
+          <input
+            type="search"
+            placeholder="Escribí un lugar o parada..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value)
+              if (e.target.value.trim() === '') {
+                setSelectedPlace(null)
+              }
+            }}
+          />
         </label>
+
+        {filteredPlaces.length === 0 ? (
+          <p className="muted" role="status">
+            No encontramos ese lugar en esta ruta
+          </p>
+        ) : (
+          <div className="search-results" role="listbox" aria-label="Lugares en esta ruta">
+            {filteredPlaces.map((place) => {
+              const isSelected =
+                selectedPlace?.kind === place.kind && selectedPlace?.id === place.id
+              return (
+                <button
+                  key={`${place.kind}-${place.id}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`search-result-btn ${
+                    isSelected ? 'search-result-btn--selected' : ''
+                  }`}
+                  onClick={() => setSelectedPlace(place)}
+                >
+                  <span>{place.name}</span>
+                  <span className="place-tag">
+                    {place.kind === 'destination' ? 'Destino' : 'Parada'}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         {tripPlan && (
           <div
