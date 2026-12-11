@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { readablePlaceName } from '../lib/placeNames'
 import { supabase } from '../lib/supabase'
 import type {
@@ -97,12 +97,8 @@ export function useTransitData(): TransitDataState {
       }
 
       setRoutes((routesRes.data as RouteRow[] | null) ?? [])
-      setStops(((stopsRes.data as StopRow[] | null) ?? []).map(stop => ({
-        ...stop, name: readablePlaceName(stop.name, `Parada ${stop.seq}`),
-      })))
-      setDestinations(((destinationsRes.data as DestinationRow[] | null) ?? []).map(destination => ({
-        ...destination, name: readablePlaceName(destination.name, `Destino ${destination.id}`),
-      })))
+      setStops((stopsRes.data as StopRow[] | null) ?? [])
+      setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
       setVehicles((vehiclesRes.data as VehicleRow[] | null) ?? [])
       setVehicleStatus((statusRes.data as VehicleStatusRow | null) ?? null)
       setNowMs(Date.now())
@@ -148,14 +144,21 @@ export function useTransitData(): TransitDataState {
     }
   }, [])
 
+  const namedStops = useMemo(() => stops.map(stop => ({
+    ...stop, name: readablePlaceName(stop.name, `Parada ${stop.seq}`),
+  })), [stops])
+  const namedDestinations = useMemo(() => destinations.map(destination => ({
+    ...destination, name: readablePlaceName(destination.name, `Destino ${destination.id}`),
+  })), [destinations])
+
   return {
     loading,
     error,
     realtimeState,
     routes,
     route: routes[0] ?? null,
-    stops,
-    destinations,
+    stops: namedStops,
+    destinations: namedDestinations,
     vehicles,
     vehicle: vehicles[0] ?? null,
     vehicleStatus,
