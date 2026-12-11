@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { readablePlaceName } from '../lib/placeNames'
 import { supabase } from '../lib/supabase'
 import type {
   DestinationRow,
@@ -143,14 +144,21 @@ export function useTransitData(): TransitDataState {
     }
   }, [])
 
+  const namedStops = useMemo(() => stops.map(stop => ({
+    ...stop, name: readablePlaceName(stop.name, `Parada ${stop.seq}`),
+  })), [stops])
+  const namedDestinations = useMemo(() => destinations.map(destination => ({
+    ...destination, name: readablePlaceName(destination.name, `Destino ${destination.id}`),
+  })), [destinations])
+
   return {
     loading,
     error,
     realtimeState,
     routes,
     route: routes[0] ?? null,
-    stops,
-    destinations,
+    stops: namedStops,
+    destinations: namedDestinations,
     vehicles,
     vehicle: vehicles[0] ?? null,
     vehicleStatus,
