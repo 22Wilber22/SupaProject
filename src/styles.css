@@ -1206,3 +1206,13 @@ input:focus-visible {
   background: #ddf3e7;
   color: #00684f;
 }
+
+.map-loading {
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4a6360;
+  font-size: 0.9rem;
+  font-weight: 600;
+}

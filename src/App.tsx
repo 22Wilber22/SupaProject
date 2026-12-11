@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react'
+import { Suspense, lazy, useCallback, useState } from 'react'
 import busDarkIcon from './assets/bus-dark.svg'
 import busLightIcon from './assets/bus-light.svg'
-import { DriverView } from './components/DriverView'
 import { HomeSummaryView } from './components/HomeSummaryView'
 import { PassengerView } from './components/PassengerView'
 import { ProfileView } from './components/ProfileView'
+
+const DriverView = lazy(() => import('./components/DriverView'))
 import { useFavoritas } from './hooks/useFavoritas'
 import { useTransitData } from './hooks/useTransitData'
 import type { StopRow } from './types/transit'
@@ -234,14 +235,22 @@ export function App() {
           )}
 
           {mode === 'driver' && !loading && !error && route && (
-            <DriverView
-              routes={routes}
-              route={route}
-              vehicle={vehicle}
-              vehicleStatus={vehicleStatus}
-              onStatusSaved={applyLocalStatus}
-              onBack={() => setMode('home')}
-            />
+            <Suspense
+              fallback={
+                <section className="card card--dark" aria-live="polite">
+                  <p className="muted-dark">Cargando panel del motorista...</p>
+                </section>
+              }
+            >
+              <DriverView
+                routes={routes}
+                route={route}
+                vehicle={vehicle}
+                vehicleStatus={vehicleStatus}
+                onStatusSaved={applyLocalStatus}
+                onBack={() => setMode('home')}
+              />
+            </Suspense>
           )}
         </main>
       </div>
