@@ -18,6 +18,7 @@ export interface TransitDataState {
   route: RouteRow | null
   stops: StopRow[]
   destinations: DestinationRow[]
+  vehicles: VehicleRow[]
   vehicle: VehicleRow | null
   vehicleStatus: VehicleStatusRow | null
   nowMs: number
@@ -35,7 +36,7 @@ export function useTransitData(): TransitDataState {
   const [routes, setRoutes] = useState<RouteRow[]>([])
   const [stops, setStops] = useState<StopRow[]>([])
   const [destinations, setDestinations] = useState<DestinationRow[]>([])
-  const [vehicle, setVehicle] = useState<VehicleRow | null>(null)
+  const [vehicles, setVehicles] = useState<VehicleRow[]>([])
   const [vehicleStatus, setVehicleStatus] = useState<VehicleStatusRow | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [reloadNonce, setReloadNonce] = useState(0)
@@ -97,7 +98,7 @@ export function useTransitData(): TransitDataState {
       setRoutes((routesRes.data as RouteRow[] | null) ?? [])
       setStops((stopsRes.data as StopRow[] | null) ?? [])
       setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
-      setVehicle((vehiclesRes.data?.[0] as VehicleRow | undefined) ?? null)
+      setVehicles((vehiclesRes.data as VehicleRow[] | null) ?? [])
       setVehicleStatus((statusRes.data as VehicleStatusRow | null) ?? null)
       setNowMs(Date.now())
       setLoading(false)
@@ -150,7 +151,8 @@ export function useTransitData(): TransitDataState {
     route: routes[0] ?? null,
     stops,
     destinations,
-    vehicle,
+    vehicles,
+    vehicle: vehicles[0] ?? null,
     vehicleStatus,
     nowMs,
     reload,

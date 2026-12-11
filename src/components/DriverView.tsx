@@ -14,10 +14,28 @@ import type {
 interface DriverViewProps {
   routes: RouteRow[]
   route: RouteRow | null
+  vehicles?: VehicleRow[]
   vehicle: VehicleRow | null
   vehicleStatus: VehicleStatusRow | null
   onStatusSaved: (next: VehicleStatusRow) => void
   onBack?: () => void
+}
+
+/** Resuelve la ruta inicial preseleccionada según la unidad asignada al motorista. */
+export function resolveDriverInitialRouteId(
+  driver: DriverRow | null,
+  vehicles: VehicleRow[],
+  routes: RouteRow[],
+  fallbackRouteId?: number
+): number {
+  const assignedVehicle = driver
+    ? vehicles.find((v) => v.id === driver.vehicle_id)
+    : vehicles[0]
+  const candidateId = assignedVehicle?.route_id ?? fallbackRouteId
+  if (candidateId != null && routes.some((r) => r.id === candidateId)) {
+    return candidateId
+  }
+  return routes[0]?.id ?? candidateId ?? 1
 }
 
 function friendlyLoginError(message: string): string {
@@ -34,6 +52,7 @@ const GPS_THROTTLE_MS = 3000
 export function DriverView({
   routes,
   route,
+  vehicles = [],
   vehicle,
   vehicleStatus,
   onStatusSaved,
@@ -49,10 +68,30 @@ export function DriverView({
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
 
-  const [selectedRouteId, setSelectedRouteId] = useState<number>(
-    () => vehicle?.route_id ?? route?.id ?? routes[0]?.id ?? 1
+  const allVehicles = useMemo(
+    () => (vehicles.length > 0 ? vehicles : vehicle ? [vehicle] : []),
+    [vehicles, vehicle]
+  )
+  const assignedVehicle = useMemo(
+    () =>
+      (driver ? allVehicles.find((v) => v.id === driver.vehicle_id) : undefined) ??
+      vehicle,
+    [driver, allVehicles, vehicle]
+  )
+
+  const [selectedRouteId, setSelectedRouteId] = useState<number>(() =>
+    resolveDriverInitialRouteId(null, allVehicles, routes, route?.id)
   )
   const [routeConfirmed, setRouteConfirmed] = useState(false)
+  const manualRouteRef = useRef(false)
+
+  useEffect(() => {
+    if (!manualRouteRef.current) {
+      setSelectedRouteId(
+        resolveDriverInitialRouteId(driver, allVehicles, routes, route?.id)
+      )
+    }
+  }, [driver, allVehicles, routes, route?.id])
 
   const [txBusy, setTxBusy] = useState(false)
   const [txError, setTxError] = useState<string | null>(null)
@@ -97,6 +136,7 @@ export function DriverView({
         clearTransmitters()
         setDriver(null)
         setRouteConfirmed(false)
+        manualRouteRef.current = false
       }
     })
 
@@ -184,6 +224,7 @@ export function DriverView({
   const handleSignOut = async () => {
     clearTransmitters()
     setRouteConfirmed(false)
+    manualRouteRef.current = false
     await supabase.auth.signOut()
   }
 
@@ -363,7 +404,7 @@ export function DriverView({
           <div>
             <h3 className="title-dark">{driver.display_name}</h3>
             <p className="muted-dark">
-              {vehicle?.public_label ?? `Micro ${driver.vehicle_id}`} ·{' '}
+              {assignedVehicle?.public_label ?? `Micro ${driver.vehicle_id}`} ·{' '}
               {selectedRoute?.name ?? '—'} · {selectedRoute?.direction ?? '—'}
             </p>
           </div>
@@ -392,6 +433,7 @@ export function DriverView({
           <select
             value={selectedRouteId}
             onChange={(e) => {
+              manualRouteRef.current = true
               setSelectedRouteId(Number(e.target.value))
               setRouteConfirmed(false)
             }}
@@ -420,6 +462,9 @@ export function DriverView({
               : 'Confirmá la ruta para habilitar GPS/simulador'}
           </span>
         </div>
+        <p className="muted-dark small">
+          Solo lectura desde routes · esta selección no se escribe en Supabase.
+        </p>
       </div>
 
       <button
