@@ -155,11 +155,15 @@ describe('interpolatePointAtFraction', () => {
 })
 
 describe('planTripToDestination', () => {
-  it('acepta Destino 1 (cerca de Parada 6) al subir en Parada 2', () => {
+  it('acepta Destino 1 (cerca de Parada 6) al subir en Parada 2 con texto en voseo', () => {
     const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[1], DEST_NEAR_STOP_6)
     expect(plan.valid).toBe(true)
     expect(plan.alightingStop.seq).toBe(6)
     expect(plan.stopsCount).toBe(4)
+    expect(plan.reason).toContain('Subí en Parada 2')
+    expect(plan.reason).toContain('Bajá en Parada 6')
+    expect(plan.reason.toLowerCase()).not.toContain('subite')
+    expect(plan.reason.toLowerCase()).not.toContain('bajate')
   })
 
   it('rechaza Destino 2 (cerca de Parada 1) al subir en Parada 3 por sentido único', () => {

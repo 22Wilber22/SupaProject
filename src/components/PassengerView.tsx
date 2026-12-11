@@ -19,7 +19,7 @@ import type {
   VehicleRow,
   VehicleStatusRow,
 } from '../types/transit'
-import { TransitMap } from './TransitMap'
+import { LazyTransitMap } from './LazyTransitMap'
 
 interface PassengerViewProps {
   route: RouteRow | null
@@ -285,7 +285,7 @@ export function PassengerView({
         <span className="chip-box">{route?.direction ?? '—'}</span>
       </div>
 
-      <TransitMap
+      <LazyTransitMap
         route={route}
         vehicle={vehicle}
         vehicleStatus={vehicleStatus}
@@ -414,7 +414,7 @@ export function PassengerView({
               }
               onClick={() => onToggleFav(activeStop)}
             >
-              {activeIsFavorite ? '★' : '☆'}
+              <span aria-hidden="true">{activeIsFavorite ? '★' : '☆'}</span>
             </button>
           )}
         </div>

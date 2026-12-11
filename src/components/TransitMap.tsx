@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import busIconUrl from '../assets/bus-light.svg'
 import { slicePathBetween } from '../lib/transit'
 import type {
@@ -154,7 +155,7 @@ export function TransitMap({
     }
 
     if (!isMini && boardingStop) {
-      const label = hasTrip ? '1 · Subís aquí' : `Subís aquí · ${boardingStop.name}`
+      const label = hasTrip ? '1 · Subí aquí' : `Subí en ${boardingStop.name}`
       L.marker([boardingStop.lat, boardingStop.lng], { icon: STOP_ICON, zIndexOffset: 300 })
         .addTo(layer)
         .bindTooltip(makeTextEl(label, 'map-tooltip'), {
@@ -168,7 +169,7 @@ export function TransitMap({
     if (!isMini && hasTrip && alightingStop) {
       L.marker([alightingStop.lat, alightingStop.lng], { icon: STOP_ICON, zIndexOffset: 200 })
         .addTo(layer)
-        .bindTooltip(makeTextEl('2 · Bajás aquí', 'map-tooltip'), {
+        .bindTooltip(makeTextEl('2 · Bajá aquí', 'map-tooltip'), {
           ...LABEL,
           direction: 'top',
           offset: [0, -12],
@@ -312,3 +313,5 @@ export function TransitMap({
     </div>
   )
 }
+
+export default TransitMap
