@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   estimateArrival,
+  filterPlaces,
+  formatEtaShort,
+  formatNextBusLabel,
+  formatRouteLabel,
   getSignalStatus,
   interpolatePointAtFraction,
+  normalizeSearchText,
   pickRelevantStop,
   planTripToDestination,
   slicePathBetween,
@@ -168,6 +173,44 @@ describe('planTripToDestination', () => {
     const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], DEST_NEAR_STOP_1)
     expect(plan.valid).toBe(false)
     expect(plan.reason).toContain('Sin combinación válida en este sentido')
+  })
+})
+
+describe('filterPlaces & formato compartido', () => {
+  it('filtra destinos y paradas sin importar tildes ni mayúsculas', () => {
+    expect(normalizeSearchText('  PARÁDA Única  ')).toBe('parada unica')
+    const res = filterPlaces(
+      [DEST_NEAR_STOP_6, DEST_NEAR_STOP_1],
+      DEMO_STOPS,
+      'PARÁDA 6'
+    )
+    expect(res.map((r) => `${r.kind}:${r.id}`)).toEqual([
+      'destination:1',
+      'stop:6',
+    ])
+    expect(filterPlaces([DEST_NEAR_STOP_6], DEMO_STOPS, 'inexistente')).toEqual([])
+  })
+
+  it('formatea ruta y ETA reutilizable para Inicio y Mapa', () => {
+    expect(formatRouteLabel('Ruta demo')).toBe('Ruta demo')
+    expect(formatRouteLabel('42')).toBe('Ruta 42')
+
+    const eta = estimateArrival(
+      DEMO_PATH,
+      DEMO_STOPS,
+      DEMO_STOPS[3],
+      {
+        vehicle_id: 1,
+        lat: 13.701,
+        lng: -89.24,
+        source: 'sim',
+        is_active: true,
+        updated_at: new Date(BASE_NOW - 3_000).toISOString(),
+      },
+      BASE_NOW
+    )
+    expect(formatEtaShort(eta)).toMatch(/^En \d+ min$/)
+    expect(formatNextBusLabel(eta)).toMatch(/^Próximo micro en \d+ min$/)
   })
 })
 

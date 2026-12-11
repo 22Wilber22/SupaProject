@@ -3,7 +3,6 @@ import L from 'leaflet'
 import busIconUrl from '../assets/bus-light.svg'
 import { slicePathBetween } from '../lib/transit'
 import type {
-  DestinationRow,
   RouteRow,
   SignalStatus,
   StopRow,
@@ -11,17 +10,26 @@ import type {
   VehicleStatusRow,
 } from '../types/transit'
 
+interface MapPlaceMarker {
+  name: string
+  lat: number
+  lng: number
+}
+
 interface TransitMapProps {
   route: RouteRow | null
   vehicle: VehicleRow | null
   vehicleStatus: VehicleStatusRow | null
   signalState: SignalStatus
-  /** Única parada de subida visible (la relevante para el pasajero). */
+  /** Única parada de subida visible en modo completo. */
   boardingStop: StopRow | null
   alightingStop?: StopRow | null
-  selectedDestination?: DestinationRow | null
+  selectedDestination?: MapPlaceMarker | null
   userPosition?: { lat: number; lng: number } | null
   simulated?: boolean
+  /** Lista de paradas (usada por el minimapa de Inicio). */
+  stops?: StopRow[]
+  variant?: 'full' | 'mini'
 }
 
 function makeTextEl(text: string, className: string): HTMLSpanElement {
@@ -60,7 +68,10 @@ export function TransitMap({
   selectedDestination = null,
   userPosition = null,
   simulated = false,
+  stops = [],
+  variant = 'full',
 }: TransitMapProps) {
+  const isMini = variant === 'mini'
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const staticLayerRef = useRef<L.LayerGroup | null>(null)
@@ -75,7 +86,13 @@ export function TransitMap({
       center: [13.6998, -89.2225],
       zoom: 14,
       zoomControl: false,
-      attributionControl: true,
+      attributionControl: !isMini,
+      dragging: !isMini,
+      scrollWheelZoom: !isMini,
+      doubleClickZoom: !isMini,
+      touchZoom: !isMini,
+      boxZoom: !isMini,
+      keyboard: !isMini,
     })
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -94,7 +111,7 @@ export function TransitMap({
       busLayerRef.current = null
       fittedKeyRef.current = null
     }
-  }, [])
+  }, [isMini])
 
   useEffect(() => {
     const map = mapRef.current
@@ -103,7 +120,9 @@ export function TransitMap({
 
     layer.clearLayers()
 
-    const hasTrip = Boolean(boardingStop && alightingStop && route && route.path.length > 1)
+    const hasTrip = Boolean(
+      !isMini && boardingStop && alightingStop && route && route.path.length > 1
+    )
     const routeLine =
       hasTrip && route && boardingStop && alightingStop
         ? slicePathBetween(route.path, boardingStop, alightingStop)
@@ -112,7 +131,7 @@ export function TransitMap({
     if (routeLine.length > 0) {
       L.polyline(routeLine, {
         color: '#2e6550',
-        weight: 7,
+        weight: isMini ? 5 : 7,
         opacity: 0.95,
         lineCap: 'round',
         lineJoin: 'round',
@@ -121,7 +140,20 @@ export function TransitMap({
 
     const focus: L.LatLngExpression[] = []
 
-    if (boardingStop) {
+    if (isMini) {
+      for (const stop of stops) {
+        const icon = L.divIcon({
+          className: 'stop-pin-wrapper',
+          html: `<span class="stop-pin">${Number(stop.seq)}</span>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        })
+        L.marker([stop.lat, stop.lng], { icon, interactive: false }).addTo(layer)
+        focus.push([stop.lat, stop.lng])
+      }
+    }
+
+    if (!isMini && boardingStop) {
       const label = hasTrip ? '1 · Subís aquí' : `Subís aquí · ${boardingStop.name}`
       L.marker([boardingStop.lat, boardingStop.lng], { icon: STOP_ICON, zIndexOffset: 300 })
         .addTo(layer)
@@ -133,7 +165,7 @@ export function TransitMap({
       focus.push([boardingStop.lat, boardingStop.lng])
     }
 
-    if (hasTrip && alightingStop) {
+    if (!isMini && hasTrip && alightingStop) {
       L.marker([alightingStop.lat, alightingStop.lng], { icon: STOP_ICON, zIndexOffset: 200 })
         .addTo(layer)
         .bindTooltip(makeTextEl('2 · Bajás aquí', 'map-tooltip'), {
@@ -144,8 +176,11 @@ export function TransitMap({
       focus.push([alightingStop.lat, alightingStop.lng])
     }
 
-    if (selectedDestination) {
-      const destLatLng: L.LatLngExpression = [selectedDestination.lat, selectedDestination.lng]
+    if (!isMini && selectedDestination) {
+      const destLatLng: L.LatLngExpression = [
+        selectedDestination.lat,
+        selectedDestination.lng,
+      ]
       if (hasTrip && alightingStop) {
         dashedWalk([alightingStop.lat, alightingStop.lng], destLatLng, '6 8').addTo(layer)
       }
@@ -167,7 +202,7 @@ export function TransitMap({
       focus.push(destLatLng)
     }
 
-    if (userPosition) {
+    if (!isMini && userPosition) {
       const userLatLng: L.LatLngExpression = [userPosition.lat, userPosition.lng]
       if (boardingStop) {
         dashedWalk(userLatLng, [boardingStop.lat, boardingStop.lng], '1 8').addTo(layer)
@@ -191,19 +226,35 @@ export function TransitMap({
       focus.push(userLatLng)
     }
 
-    const fitKey = hasTrip
-      ? `trip:${boardingStop?.id}:${alightingStop?.id}:${userPosition ? 'u' : ''}`
-      : `route:${route?.id}:${userPosition ? 'u' : ''}`
+    const fitKey = isMini
+      ? `mini:${route?.id ?? 'none'}:${stops.map((s) => s.id).join(',')}`
+      : hasTrip
+        ? `trip:${boardingStop?.id}:${alightingStop?.id}:${userPosition ? 'u' : ''}`
+        : `route:${route?.id}:${userPosition ? 'u' : ''}`
     if (fittedKeyRef.current !== fitKey) {
-      const bounds = hasTrip || focus.length > 1
-        ? L.latLngBounds([...focus, ...(hasTrip ? [] : routeLine)])
-        : routeLine.length > 0
-          ? L.latLngBounds(routeLine)
-          : null
-      if (bounds && bounds.isValid()) map.fitBounds(bounds, { padding: [44, 44], maxZoom: 17 })
+      const bounds =
+        hasTrip || focus.length > 1
+          ? L.latLngBounds([...focus, ...(hasTrip ? [] : routeLine)])
+          : routeLine.length > 0
+            ? L.latLngBounds(routeLine)
+            : null
+      if (bounds && bounds.isValid()) {
+        map.fitBounds(bounds, {
+          padding: isMini ? [18, 18] : [44, 44],
+          maxZoom: 17,
+        })
+      }
       fittedKeyRef.current = fitKey
     }
-  }, [route, boardingStop, alightingStop, selectedDestination, userPosition])
+  }, [
+    route,
+    boardingStop,
+    alightingStop,
+    selectedDestination,
+    userPosition,
+    stops,
+    isMini,
+  ])
 
   useEffect(() => {
     const layer = busLayerRef.current
@@ -230,27 +281,34 @@ export function TransitMap({
 
     const label = vehicle?.public_label ?? 'Micro 1'
     const stateText = signalState === 'stale' ? 'señal caducada' : 'en vivo'
-    L.marker([vehicleStatus.lat, vehicleStatus.lng], {
+    const marker = L.marker([vehicleStatus.lat, vehicleStatus.lng], {
       icon: busIcon,
       zIndexOffset: 500,
-    })
-      .addTo(layer)
-      .bindTooltip(makeTextEl(`${label} (${stateText})`, 'map-tooltip'), {
+      interactive: !isMini,
+    }).addTo(layer)
+
+    if (!isMini) {
+      marker.bindTooltip(makeTextEl(`${label} (${stateText})`, 'map-tooltip'), {
         direction: 'top',
         offset: [0, -16],
       })
-  }, [vehicle, vehicleStatus, signalState])
+    }
+  }, [vehicle, vehicleStatus, signalState, isMini])
 
   return (
-    <div className="map-shell">
+    <div className={`map-shell ${isMini ? 'map-shell--mini' : ''}`}>
       <div
         ref={containerRef}
-        className="map-canvas"
+        className={`map-canvas ${isMini ? 'map-canvas--mini' : ''}`}
         role="region"
-        aria-label="Mapa de la ruta, tu parada y el micro"
+        aria-label={
+          isMini
+            ? 'Minimapa de paradas favoritas y el micro'
+            : 'Mapa de la ruta, tu parada y el micro'
+        }
       />
-      {simulated && <span className="map-badge">Posición simulada</span>}
-      <span className="map-caption">Mapa de la ruta</span>
+      {!isMini && simulated && <span className="map-badge">Posición simulada</span>}
+      {!isMini && <span className="map-caption">Mapa de la ruta</span>}
     </div>
   )
 }

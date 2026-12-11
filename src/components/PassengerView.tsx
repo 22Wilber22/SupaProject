@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   estimateArrival,
+  filterPlaces,
   getSignalStatus,
   haversineMeters,
   pickRelevantStop,
@@ -12,6 +13,7 @@ import type { RealtimeConnectionState } from '../hooks/useTransitData'
 import type {
   DestinationRow,
   EtaEstimate,
+  PlaceSearchResult,
   RouteRow,
   StopRow,
   VehicleRow,
@@ -27,6 +29,10 @@ interface PassengerViewProps {
   vehicleStatus: VehicleStatusRow | null
   realtimeState: RealtimeConnectionState
   nowMs: number
+  selectedStopId: number | null
+  onSelectStop: (stop: StopRow) => void
+  isFav: (stopId: number, routeId: number) => boolean
+  onToggleFav: (stop: StopRow) => void
 }
 
 interface LatLng {
@@ -70,15 +76,26 @@ export function PassengerView({
   vehicleStatus,
   realtimeState,
   nowMs,
+  selectedStopId,
+  onSelectStop,
+  isFav,
+  onToggleFav,
 }: PassengerViewProps) {
-  const [manualStopId, setManualStopId] = useState<number | null>(null)
+  const [manualStopId, setManualStopId] = useState<number | null>(selectedStopId)
   const [userPosition, setUserPosition] = useState<LatLng | null>(null)
-  const [selectedDestId, setSelectedDestId] = useState<number | ''>('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedPlace, setSelectedPlace] = useState<PlaceSearchResult | null>(null)
   const [destOpen, setDestOpen] = useState(false)
   const [listOpen, setListOpen] = useState(false)
   const [geoMessage, setGeoMessage] = useState<string | null>(null)
   const [geoBusy, setGeoBusy] = useState(false)
   const etaRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (selectedStopId != null) {
+      setManualStopId(selectedStopId)
+    }
+  }, [selectedStopId])
 
   const signal = useMemo(
     () => getSignalStatus(vehicleStatus, nowMs),
@@ -103,10 +120,10 @@ export function PassengerView({
     return autoStop
   }, [stops, manualStopId, autoStop])
 
-  const selectedDestination = useMemo(() => {
-    if (selectedDestId === '') return null
-    return destinations.find((d) => d.id === selectedDestId) ?? null
-  }, [destinations, selectedDestId])
+  const filteredPlaces = useMemo(
+    () => filterPlaces(destinations, stops, searchQuery),
+    [destinations, stops, searchQuery]
+  )
 
   const eta = useMemo(
     () => estimateArrival(route?.path ?? [], stops, activeStop, vehicleStatus, nowMs),
@@ -114,9 +131,14 @@ export function PassengerView({
   )
 
   const tripPlan = useMemo(() => {
-    if (!activeStop || !selectedDestination) return null
-    return planTripToDestination(stops, activeStop, selectedDestination)
-  }, [stops, activeStop, selectedDestination])
+    if (!activeStop || !selectedPlace) return null
+    return planTripToDestination(stops, activeStop, {
+      id: selectedPlace.id,
+      name: selectedPlace.name,
+      lat: selectedPlace.lat,
+      lng: selectedPlace.lng,
+    })
+  }, [stops, activeStop, selectedPlace])
 
   const walkToBoarding = useMemo(() => {
     if (!userPosition || !activeStop) return null
@@ -130,6 +152,10 @@ export function PassengerView({
     signal.state === 'live' &&
     vehicleStatus?.source === 'sim'
 
+  const activeIsFavorite = activeStop
+    ? isFav(activeStop.id, activeStop.route_id)
+    : false
+
   const handleUseMyLocation = () => {
     if (!('geolocation' in navigator)) {
       setGeoMessage('Tu navegador no permite geolocalización.')
@@ -142,7 +168,10 @@ export function PassengerView({
       (pos) => {
         setGeoBusy(false)
         setManualStopId(null)
-        setUserPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        const nextPos = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+        setUserPosition(nextPos)
+        const chosen = pickRelevantStop(route?.path ?? [], stops, busPosition, nextPos)
+        if (chosen) onSelectStop(chosen)
       },
       (err) => {
         setGeoBusy(false)
@@ -152,16 +181,18 @@ export function PassengerView({
     )
   }
 
-  const pickStopFromList = (stopId: number) => {
-    setManualStopId(stopId)
+  const pickStopFromList = (stop: StopRow) => {
+    setManualStopId(stop.id)
+    onSelectStop(stop)
     setListOpen(false)
   }
 
-  const stopModeText = manualStopId != null
-    ? 'Parada elegida por vos'
-    : userPosition
-      ? 'Tu parada más cercana por donde viene el micro'
-      : 'Próxima parada del micro'
+  const stopModeText =
+    manualStopId != null
+      ? 'Parada elegida por vos'
+      : userPosition
+        ? 'Tu parada más cercana por donde viene el micro'
+        : 'Próxima parada del micro'
 
   return (
     <section className="stack passenger">
@@ -181,11 +212,13 @@ export function PassengerView({
           <span>
             <strong>¿A dónde vas?</strong>
             <span className="dest-card__hint">
-              {selectedDestination?.name ??
-                (destinations[0] ? `Probá con ${destinations[0].name}` : 'Elegí un destino')}
+              {selectedPlace?.name ??
+                (destinations[0]
+                  ? `Probá con ${destinations[0].name}`
+                  : 'Buscá un lugar o parada')}
             </span>
           </span>
-          {selectedDestination ? (
+          {selectedPlace ? (
             <span className="dest-card__change">Cambiar</span>
           ) : (
             <span className={`chevron ${destOpen ? 'chevron--open' : ''}`} aria-hidden="true">
@@ -195,23 +228,55 @@ export function PassengerView({
         </button>
 
         {destOpen && (
-          <label className="field dest-card__field">
-            <span className="sr-only">Destino</span>
-            <select
-              value={selectedDestId}
-              onChange={(e) => {
-                setSelectedDestId(e.target.value === '' ? '' : Number(e.target.value))
-                setDestOpen(false)
-              }}
-            >
-              <option value="">Elegí un destino...</option>
-              {destinations.map((dest) => (
-                <option key={dest.id} value={dest.id}>
-                  {dest.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="dest-card__field stack">
+            <label className="field">
+              <span className="sr-only">Buscá un destino o parada</span>
+              <input
+                type="search"
+                placeholder="Escribí un lugar o parada..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  if (e.target.value.trim() === '') {
+                    setSelectedPlace(null)
+                  }
+                }}
+              />
+            </label>
+
+            {filteredPlaces.length === 0 ? (
+              <p className="muted small" role="status">
+                No encontramos ese lugar en esta ruta
+              </p>
+            ) : (
+              <div className="search-results" role="listbox" aria-label="Lugares en esta ruta">
+                {filteredPlaces.map((place) => {
+                  const isSelected =
+                    selectedPlace?.kind === place.kind && selectedPlace?.id === place.id
+                  return (
+                    <button
+                      key={`${place.kind}-${place.id}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`search-result-btn ${
+                        isSelected ? 'search-result-btn--selected' : ''
+                      }`}
+                      onClick={() => {
+                        setSelectedPlace(place)
+                        setDestOpen(false)
+                      }}
+                    >
+                      <span>{place.name}</span>
+                      <span className="place-tag">
+                        {place.kind === 'destination' ? 'Destino' : 'Parada'}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         )}
       </div>
 
@@ -227,7 +292,7 @@ export function PassengerView({
         signalState={signal.state}
         boardingStop={activeStop}
         alightingStop={tripPlan?.valid ? tripPlan.alightingStop : null}
-        selectedDestination={selectedDestination}
+        selectedDestination={selectedPlace}
         userPosition={userPosition}
         simulated={isSimulated}
       />
@@ -269,8 +334,10 @@ export function PassengerView({
             <li key={stop.id}>
               <button
                 type="button"
-                className={`stop-list__item ${stop.id === activeStop?.id ? 'stop-list__item--active' : ''}`}
-                onClick={() => pickStopFromList(stop.id)}
+                className={`stop-list__item ${
+                  stop.id === activeStop?.id ? 'stop-list__item--active' : ''
+                }`}
+                onClick={() => pickStopFromList(stop)}
               >
                 <span className="stop-list__seq">{stop.seq}</span>
                 {stop.name}
@@ -306,7 +373,9 @@ export function PassengerView({
           <button
             type="button"
             className="btn btn--primary trip-card__cta"
-            onClick={() => etaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+            onClick={() =>
+              etaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }
           >
             Ver llegada <span aria-hidden="true">→</span>
           </button>
@@ -327,10 +396,27 @@ export function PassengerView({
         className={`eta-card eta-card--${eta.status}`}
         aria-live="polite"
       >
-        <div className="eta-card__meta">
-          <strong>{route?.name ?? '—'}</strong>
-          <span>{route?.direction ?? '—'}</span>
-          <strong className="eta-card__stop">{activeStop?.name ?? '—'}</strong>
+        <div className="row-between">
+          <div className="eta-card__meta">
+            <strong>{route?.name ?? '—'}</strong>
+            <span>{route?.direction ?? '—'}</span>
+            <strong className="eta-card__stop">{activeStop?.name ?? '—'}</strong>
+          </div>
+          {activeStop && (
+            <button
+              type="button"
+              className={`star-btn ${activeIsFavorite ? 'star-btn--active' : ''}`}
+              aria-pressed={activeIsFavorite}
+              aria-label={
+                activeIsFavorite
+                  ? `Quitar ${activeStop.name} de favoritas`
+                  : `Guardar ${activeStop.name} en favoritas`
+              }
+              onClick={() => onToggleFav(activeStop)}
+            >
+              {activeIsFavorite ? '★' : '☆'}
+            </button>
+          )}
         </div>
         <EtaHeadline eta={eta} />
         <p className="muted small">{etaDetail(eta)}</p>

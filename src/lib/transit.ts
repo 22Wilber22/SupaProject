@@ -1,6 +1,7 @@
 import type {
   DestinationRow,
   EtaEstimate,
+  PlaceSearchResult,
   SignalStatus,
   StopRow,
   TripPlan,
@@ -290,6 +291,63 @@ export function planTripToDestination(
       stopsCount === 1 ? 'parada' : 'paradas'
     }, caminata ~${walkMeters} m).`,
   }
+}
+
+/** Normaliza texto para búsqueda local insensible a tildes y mayúsculas. */
+export function normalizeSearchText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+/** Filtra destinos y paradas localmente por nombre sin usar geocodificación externa. */
+export function filterPlaces(
+  destinations: DestinationRow[],
+  stops: StopRow[],
+  query: string
+): PlaceSearchResult[] {
+  const normalized = normalizeSearchText(query)
+  const combined: PlaceSearchResult[] = [
+    ...destinations.map((d) => ({
+      kind: 'destination' as const,
+      id: d.id,
+      name: d.name,
+      lat: d.lat,
+      lng: d.lng,
+    })),
+    ...stops.map((s) => ({
+      kind: 'stop' as const,
+      id: s.id,
+      name: s.name,
+      lat: s.lat,
+      lng: s.lng,
+    })),
+  ]
+
+  if (!normalized) return combined
+  return combined.filter((item) =>
+    normalizeSearchText(item.name).includes(normalized)
+  )
+}
+
+export function formatRouteLabel(name: string): string {
+  return /^ruta\b/i.test(name.trim()) ? name.trim() : `Ruta ${name.trim()}`
+}
+
+export function formatEtaShort(eta: EtaEstimate): string {
+  if (eta.status === 'inactive' || eta.status === 'stale') return 'Sin estimación'
+  if (eta.status === 'arriving') return 'Llegando ahora'
+  if (eta.status === 'passed') return 'Ya pasó'
+  return `En ${eta.etaMinutes} min`
+}
+
+export function formatNextBusLabel(eta: EtaEstimate): string {
+  if (eta.status === 'inactive' || eta.status === 'stale') return 'Sin estimación'
+  if (eta.status === 'arriving') return 'Próximo micro llegando ahora'
+  if (eta.status === 'passed') return 'El micro ya pasó'
+  return `Próximo micro en ${eta.etaMinutes} min`
 }
 
 /**
