@@ -87,10 +87,10 @@ export function HomeSummaryView({
         variant="mini"
         route={route}
         stops={favoriteStops}
+        boardingStop={null}
         vehicle={vehicle}
         vehicleStatus={vehicleStatus}
         signalState={signal.state}
-        selectedStopId={primary?.stop.id ?? null}
       />
 
       {!primary ? (

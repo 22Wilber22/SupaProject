@@ -8,7 +8,9 @@ import {
   getSignalStatus,
   interpolatePointAtFraction,
   normalizeSearchText,
+  pickRelevantStop,
   planTripToDestination,
+  slicePathBetween,
 } from './transit'
 import type { DestinationRow, StopRow, VehicleStatusRow } from '../types/transit'
 
@@ -209,5 +211,43 @@ describe('filterPlaces & formato compartido', () => {
     )
     expect(formatEtaShort(eta)).toMatch(/^En \d+ min$/)
     expect(formatNextBusLabel(eta)).toMatch(/^Próximo micro en \d+ min$/)
+  })
+})
+
+describe('pickRelevantStop', () => {
+  const busAtStop3 = { lat: 13.7, lng: -89.226 }
+
+  it('sin micro ni ubicación devuelve la primera parada', () => {
+    expect(pickRelevantStop(DEMO_PATH, DEMO_STOPS, null, null)?.seq).toBe(1)
+  })
+
+  it('sin ubicación devuelve la próxima parada del micro', () => {
+    const bus = { lat: 13.7003, lng: -89.2295 } // entre 2 y 3
+    expect(pickRelevantStop(DEMO_PATH, DEMO_STOPS, bus, null)?.seq).toBe(3)
+  })
+
+  it('con ubicación ignora paradas que el micro ya pasó', () => {
+    const userNearStop1 = { lat: 13.701, lng: -89.2398 }
+    expect(pickRelevantStop(DEMO_PATH, DEMO_STOPS, busAtStop3, userNearStop1)?.seq).toBe(3)
+  })
+
+  it('con ubicación devuelve la más cercana por delante del micro', () => {
+    const userNearStop5 = { lat: 13.6992, lng: -89.2118 }
+    expect(pickRelevantStop(DEMO_PATH, DEMO_STOPS, busAtStop3, userNearStop5)?.seq).toBe(5)
+  })
+
+  it('si el micro llegó al final, queda la última parada', () => {
+    const busPastEnd = { lat: 13.698, lng: -89.198 }
+    const user = { lat: 13.701, lng: -89.2398 }
+    expect(pickRelevantStop(DEMO_PATH, DEMO_STOPS, busPastEnd, user)?.seq).toBe(6)
+  })
+})
+
+describe('slicePathBetween', () => {
+  it('devuelve solo el tramo entre las paradas 2 y 4', () => {
+    const seg = slicePathBetween(DEMO_PATH, DEMO_STOPS[1], DEMO_STOPS[3])
+    expect(seg[0][1]).toBeCloseTo(-89.233, 3)
+    expect(seg[seg.length - 1][1]).toBeCloseTo(-89.219, 3)
+    expect(seg.length).toBe(3)
   })
 })
