@@ -59,60 +59,76 @@ export function useTransitData(): TransitDataState {
 
   useEffect(() => {
     let cancelled = false
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 15000)
 
     async function loadInitial() {
       setLoading(true)
       setError(null)
 
-      const [routesRes, stopsRes, destinationsRes, vehiclesRes, statusRes] =
-        await Promise.all([
-          supabase.from('routes').select('id, name, direction, path').order('id'),
-          supabase
-            .from('stops')
-            .select('id, route_id, seq, name, lat, lng')
-            .order('seq', { ascending: true }),
-          supabase.from('destinations').select('id, name, lat, lng').order('id'),
-          supabase.from('vehicles').select('id, route_id, public_label').order('id'),
-          supabase
-            .from('vehicle_status')
-            .select('vehicle_id, lat, lng, source, is_active, updated_at')
-            .eq('vehicle_id', DEFAULT_VEHICLE_ID)
-            .single(),
-        ])
+      try {
+        const [routesRes, stopsRes, destinationsRes, vehiclesRes, statusRes] =
+          await Promise.all([
+            supabase.from('routes').select('id, name, direction, path').order('id').abortSignal(controller.signal),
+            supabase
+              .from('stops')
+              .select('id, route_id, seq, name, lat, lng')
+              .order('seq', { ascending: true }).abortSignal(controller.signal),
+            supabase.from('destinations').select('id, name, lat, lng').order('id').abortSignal(controller.signal),
+            supabase.from('vehicles').select('id, route_id, public_label').order('id').abortSignal(controller.signal),
+            supabase
+              .from('vehicle_status')
+              .select('vehicle_id, lat, lng, source, is_active, updated_at')
+              .eq('vehicle_id', DEFAULT_VEHICLE_ID)
+              .abortSignal(controller.signal).single(),
+          ])
 
-      if (cancelled) return
+        if (cancelled) return
 
-      const firstError =
-        routesRes.error ??
-        stopsRes.error ??
-        destinationsRes.error ??
-        vehiclesRes.error ??
-        statusRes.error
+        const firstError =
+          routesRes.error ??
+          stopsRes.error ??
+          destinationsRes.error ??
+          vehiclesRes.error ??
+          statusRes.error
 
-      if (firstError) {
-        setError(firstError.message)
+        if (firstError) {
+          setError('No pudimos cargar las rutas y paradas. Revisá tu conexión y probá de nuevo.')
+          setLoading(false)
+          return
+        }
+
+        setRoutes((routesRes.data as RouteRow[] | null) ?? [])
+        setStops((stopsRes.data as StopRow[] | null) ?? [])
+        setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
+        setVehicles((vehiclesRes.data as VehicleRow[] | null) ?? [])
+        setVehicleStatus((statusRes.data as VehicleStatusRow | null) ?? null)
+        setNowMs(Date.now())
         setLoading(false)
-        return
+      } catch {
+        if (cancelled) return
+        setError('No pudimos cargar las rutas y paradas. Revisá tu conexión y probá de nuevo.')
+        setLoading(false)
+      } finally {
+        window.clearTimeout(timeout)
       }
-
-      setRoutes((routesRes.data as RouteRow[] | null) ?? [])
-      setStops((stopsRes.data as StopRow[] | null) ?? [])
-      setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
-      setVehicles((vehiclesRes.data as VehicleRow[] | null) ?? [])
-      setVehicleStatus((statusRes.data as VehicleStatusRow | null) ?? null)
-      setNowMs(Date.now())
-      setLoading(false)
     }
 
     void loadInitial()
 
     return () => {
       cancelled = true
+      window.clearTimeout(timeout)
+      controller.abort()
     }
   }, [reloadNonce])
 
   useEffect(() => {
+    let active = true
     setRealtimeState('connecting')
+    const timeout = window.setTimeout(() => {
+      if (active) setRealtimeState('error')
+    }, 15000)
 
     const channel = supabase
       .channel(`vehicle-status-${DEFAULT_VEHICLE_ID}`)
@@ -125,23 +141,28 @@ export function useTransitData(): TransitDataState {
           filter: `vehicle_id=eq.${DEFAULT_VEHICLE_ID}`,
         },
         (payload) => {
+          if (!active) return
           const next = payload.new as VehicleStatusRow
           setVehicleStatus(next)
           setNowMs(Date.now())
         }
       )
       .subscribe((status) => {
+        if (!active) return
+        window.clearTimeout(timeout)
         if (status === 'SUBSCRIBED') {
           setRealtimeState('subscribed')
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           setRealtimeState('error')
         }
       })
 
     return () => {
+      active = false
+      window.clearTimeout(timeout)
       void supabase.removeChannel(channel)
     }
-  }, [])
+  }, [reloadNonce])
 
   return {
     loading,
