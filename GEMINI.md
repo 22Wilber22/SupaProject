@@ -7,7 +7,7 @@ Estas reglas aplican para Claude, Codex y Gemini al trabajar en este proyecto.
 - Roles: `./agents/` (backend, frontend, qa, pentester, auditor, ciberseguridad).
 
 ## Control de versiones (Git) — obligatorio
-- **Repositorio:** https://github.com/22Wilber22/Project-SupaBase.git
+- **Repositorio:** https://github.com/22Wilber22/SupaProject.git
 
 ### Antes del MVP
 - **Cada vez que se termina una función, se sube.** Función terminada = compila, pasa sus pruebas y cumple su criterio de aceptación.
