@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import {
   estimateArrival,
-  findNearestStop,
   getSignalStatus,
+  pickRelevantStop,
   planTripToDestination,
   STALE_EFFECTIVE_SECONDS,
 } from '../lib/transit'
 import type { RealtimeConnectionState } from '../hooks/useTransitData'
 import type {
   DestinationRow,
+  EtaEstimate,
   RouteRow,
   StopRow,
   VehicleRow,
@@ -26,6 +27,39 @@ interface PassengerViewProps {
   nowMs: number
 }
 
+interface LatLng {
+  lat: number
+  lng: number
+}
+
+function EtaHeadline({ eta }: { eta: EtaEstimate }) {
+  switch (eta.status) {
+    case 'en_route':
+      return <p className="eta-big">En {eta.etaMinutes} min</p>
+    case 'arriving':
+      return <p className="eta-big">Llegando</p>
+    case 'passed':
+      return <p className="eta-big eta-big--muted">El micro ya pasó esta parada</p>
+    default:
+      return <p className="eta-big eta-big--muted">Sin estimación</p>
+  }
+}
+
+function etaDetail(eta: EtaEstimate): string {
+  if (eta.status === 'inactive') return 'El micro está detenido o sin señal activa.'
+  if (eta.status === 'stale') {
+    return `Señal caducada hace ${eta.ageSeconds} s (límite ${STALE_EFFECTIVE_SECONDS} s).`
+  }
+  const base = `Última señal hace ${eta.ageSeconds} s`
+  if (eta.status === 'en_route' && eta.distanceMeters != null) {
+    const stopsText =
+      eta.stopsRemaining === 1 ? '1 parada' : `${eta.stopsRemaining} paradas`
+    return `${base} · a ~${eta.distanceMeters} m (${stopsText})`
+  }
+  if (eta.status === 'arriving') return `${base} · a ~${eta.distanceMeters} m`
+  return base
+}
+
 export function PassengerView({
   route,
   stops,
@@ -35,37 +69,44 @@ export function PassengerView({
   realtimeState,
   nowMs,
 }: PassengerViewProps) {
-  const [selectedStopId, setSelectedStopId] = useState<number | null>(
-    () => stops[0]?.id ?? null
-  )
+  const [manualStopId, setManualStopId] = useState<number | null>(null)
+  const [userPosition, setUserPosition] = useState<LatLng | null>(null)
   const [selectedDestId, setSelectedDestId] = useState<number | ''>('')
+  const [destOpen, setDestOpen] = useState(false)
+  const [listOpen, setListOpen] = useState(false)
   const [geoMessage, setGeoMessage] = useState<string | null>(null)
   const [geoBusy, setGeoBusy] = useState(false)
-
-  const activeStop = useMemo(() => {
-    if (stops.length === 0) return null
-    return stops.find((s) => s.id === selectedStopId) ?? stops[0]
-  }, [stops, selectedStopId])
-
-  const selectedDestination = useMemo(() => {
-    if (selectedDestId === '') return null
-    return destinations.find((d) => d.id === selectedDestId) ?? null
-  }, [destinations, selectedDestId])
 
   const signal = useMemo(
     () => getSignalStatus(vehicleStatus, nowMs),
     [vehicleStatus, nowMs]
   )
 
+  const busPosition = useMemo<LatLng | null>(() => {
+    if (signal.state === 'inactive') return null
+    if (vehicleStatus?.lat == null || vehicleStatus?.lng == null) return null
+    return { lat: vehicleStatus.lat, lng: vehicleStatus.lng }
+  }, [signal.state, vehicleStatus?.lat, vehicleStatus?.lng])
+
+  const autoStop = useMemo(
+    () => pickRelevantStop(route?.path ?? [], stops, busPosition, userPosition),
+    [route, stops, busPosition, userPosition]
+  )
+
+  const activeStop = useMemo(() => {
+    if (manualStopId != null) {
+      return stops.find((s) => s.id === manualStopId) ?? autoStop
+    }
+    return autoStop
+  }, [stops, manualStopId, autoStop])
+
+  const selectedDestination = useMemo(() => {
+    if (selectedDestId === '') return null
+    return destinations.find((d) => d.id === selectedDestId) ?? null
+  }, [destinations, selectedDestId])
+
   const eta = useMemo(
-    () =>
-      estimateArrival(
-        route?.path ?? [],
-        stops,
-        activeStop,
-        vehicleStatus,
-        nowMs
-      ),
+    () => estimateArrival(route?.path ?? [], stops, activeStop, vehicleStatus, nowMs),
     [route, stops, activeStop, vehicleStatus, nowMs]
   )
 
@@ -74,7 +115,7 @@ export function PassengerView({
     return planTripToDestination(stops, activeStop, selectedDestination)
   }, [stops, activeStop, selectedDestination])
 
-  const showSimulatedBanner =
+  const isSimulated =
     Boolean(vehicleStatus?.is_active) &&
     signal.state === 'live' &&
     vehicleStatus?.source === 'sim'
@@ -89,20 +130,9 @@ export function PassengerView({
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const nearest = findNearestStop(
-          stops,
-          pos.coords.latitude,
-          pos.coords.longitude
-        )
         setGeoBusy(false)
-        if (!nearest) {
-          setGeoMessage('No hay paradas cargadas.')
-          return
-        }
-        setSelectedStopId(nearest.stop.id)
-        setGeoMessage(
-          `Parada más cercana: ${nearest.stop.name} (~${nearest.distanceMeters} m, solo en tu dispositivo).`
-        )
+        setManualStopId(null)
+        setUserPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude })
       },
       (err) => {
         setGeoBusy(false)
@@ -112,153 +142,167 @@ export function PassengerView({
     )
   }
 
+  const pickStopFromList = (stopId: number) => {
+    setManualStopId(stopId)
+    setListOpen(false)
+  }
+
+  const stopModeText = manualStopId != null
+    ? 'Parada elegida por vos'
+    : userPosition
+      ? 'Tu parada más cercana por donde viene el micro'
+      : 'Próxima parada del micro'
+
   return (
-    <section className="stack">
+    <section className="stack passenger">
       <div className="eyebrow-block">
         <span className="eyebrow">02 / PARADAS</span>
         <h2 className="page-title">Mapa</h2>
-        <p className="muted">Tocá una parada para ver su llegada.</p>
+        <p className="muted">Te mostramos la parada que te sirve.</p>
       </div>
 
-      <div className="card stack">
-        <div className="row-between">
-          <div>
-            <h3>{route?.name ?? '—'}</h3>
-            <p className="muted">
-              {route?.direction ?? '—'} · {vehicle?.public_label ?? '—'}
-            </p>
-          </div>
-          {showSimulatedBanner && (
-            <span className="pill pill--sim">Datos simulados</span>
-          )}
-        </div>
+      <div className="dest-card">
+        <button
+          type="button"
+          className="dest-card__toggle"
+          onClick={() => setDestOpen((v) => !v)}
+          aria-expanded={destOpen}
+        >
+          <span>
+            <strong>¿A dónde vas?</strong>
+            <span className="dest-card__hint">
+              {selectedDestination?.name ??
+                (destinations[0] ? `Probá con ${destinations[0].name}` : 'Elegí un destino')}
+            </span>
+          </span>
+          <span className={`chevron ${destOpen ? 'chevron--open' : ''}`} aria-hidden="true">
+            ›
+          </span>
+        </button>
 
-        <div className="stop-picker">
-          <label className="field">
-            <span>Parada de subida</span>
+        {destOpen && (
+          <label className="field dest-card__field">
+            <span className="sr-only">Destino</span>
             <select
-              value={activeStop?.id ?? ''}
-              onChange={(e) => setSelectedStopId(Number(e.target.value))}
-              disabled={stops.length === 0}
+              value={selectedDestId}
+              onChange={(e) => {
+                setSelectedDestId(e.target.value === '' ? '' : Number(e.target.value))
+                setDestOpen(false)
+              }}
             >
-              {stops.map((stop) => (
-                <option key={stop.id} value={stop.id}>
-                  #{stop.seq} — {stop.name}
+              <option value="">Elegí un destino...</option>
+              {destinations.map((dest) => (
+                <option key={dest.id} value={dest.id}>
+                  {dest.name}
                 </option>
               ))}
             </select>
           </label>
+        )}
+      </div>
 
-          <button
-            type="button"
-            className="btn btn--secondary"
-            onClick={handleUseMyLocation}
-            disabled={geoBusy || stops.length === 0}
-          >
-            {geoBusy ? 'Buscando...' : 'Parada más cercana'}
-          </button>
-        </div>
-
-        {geoMessage && <p className="muted small">{geoMessage}</p>}
-
-        <div className={`eta-box eta-box--${eta.status}`} aria-live="polite">
-          {(eta.status === 'inactive' || eta.status === 'stale') && (
-            <>
-              <p className="eta-main">Sin estimación</p>
-              <p className="muted">
-                {eta.status === 'stale'
-                  ? `Señal caducada hace ${eta.ageSeconds} s (límite ${STALE_EFFECTIVE_SECONDS} s).`
-                  : 'El micro está detenido o sin señal activa.'}
-              </p>
-            </>
-          )}
-
-          {eta.status === 'arriving' && (
-            <>
-              <p className="eta-main">Llegando ahora (~{eta.distanceMeters} m)</p>
-              <p className="muted">Última señal hace {eta.ageSeconds} s.</p>
-            </>
-          )}
-
-          {eta.status === 'passed' && (
-            <>
-              <p className="eta-main">El micro ya pasó por esta parada</p>
-              <p className="muted">
-                Última señal hace {eta.ageSeconds} s ({route?.direction}).
-              </p>
-            </>
-          )}
-
-          {eta.status === 'en_route' && (
-            <>
-              <p className="eta-main">En {eta.etaMinutes} min</p>
-              <p className="muted">
-                A ~{eta.distanceMeters} m ({eta.stopsRemaining}{' '}
-                {eta.stopsRemaining === 1 ? 'parada' : 'paradas'}) · última señal hace{' '}
-                {eta.ageSeconds} s.
-              </p>
-            </>
-          )}
-        </div>
-
-        <p className="muted small">
-          Realtime:{' '}
-          {realtimeState === 'subscribed'
-            ? 'conectado'
-            : realtimeState === 'error'
-              ? 'error de conexión'
-              : 'conectando...'}
-        </p>
+      <div className="chip-row">
+        <span className="chip-box chip-box--route">{route?.name ?? '—'}</span>
+        <span className="chip-box">{route?.direction ?? '—'}</span>
       </div>
 
       <TransitMap
         route={route}
-        stops={stops}
         vehicle={vehicle}
         vehicleStatus={vehicleStatus}
         signalState={signal.state}
-        selectedStopId={activeStop?.id ?? null}
-        alightingStopId={tripPlan?.valid ? tripPlan.alightingStop.id : null}
+        boardingStop={activeStop}
+        alightingStop={tripPlan?.valid ? tripPlan.alightingStop : null}
         selectedDestination={selectedDestination}
+        userPosition={userPosition}
+        simulated={isSimulated}
       />
 
-      <div className="card stack">
-        <h3>¿A dónde vas?</h3>
-        <label className="field">
-          <span>Destino</span>
-          <select
-            value={selectedDestId}
-            onChange={(e) =>
-              setSelectedDestId(e.target.value === '' ? '' : Number(e.target.value))
-            }
-          >
-            <option value="">Elegí un destino...</option>
-            {destinations.map((dest) => (
-              <option key={dest.id} value={dest.id}>
-                {dest.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      {userPosition ? (
+        <p className="gps-bar">GPS activo · podés cambiar de parada</p>
+      ) : (
+        <button
+          type="button"
+          className="gps-bar gps-bar--action"
+          onClick={handleUseMyLocation}
+          disabled={geoBusy || stops.length === 0}
+        >
+          {geoBusy ? 'Buscando tu ubicación...' : 'Usar mi ubicación para elegir parada'}
+        </button>
+      )}
+      {geoMessage && <p className="muted small">{geoMessage}</p>}
 
-        {tripPlan && (
-          <div
-            className={`alert ${tripPlan.valid ? 'alert--ok' : 'alert--warn'}`}
-            role="status"
-          >
-            {tripPlan.valid ? (
-              tripPlan.reason
-            ) : (
-              <>
-                <strong>Sin combinación válida en este sentido</strong>
-                <p className="small">
-                  La parada de bajada tiene que venir después de tu parada de subida.
-                </p>
-              </>
-            )}
-          </div>
+      <div className="row-actions">
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={() => setListOpen((v) => !v)}
+          aria-expanded={listOpen}
+          disabled={stops.length === 0}
+        >
+          Lista de paradas
+        </button>
+        {manualStopId != null && (
+          <button type="button" className="link-btn" onClick={() => setManualStopId(null)}>
+            Volver a automática
+          </button>
         )}
       </div>
+
+      {listOpen && (
+        <ul className="stop-list" aria-label="Paradas de la ruta">
+          {stops.map((stop) => (
+            <li key={stop.id}>
+              <button
+                type="button"
+                className={`stop-list__item ${stop.id === activeStop?.id ? 'stop-list__item--active' : ''}`}
+                onClick={() => pickStopFromList(stop.id)}
+              >
+                <span className="stop-list__seq">{stop.seq}</span>
+                {stop.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className={`eta-card eta-card--${eta.status}`} aria-live="polite">
+        <div className="eta-card__meta">
+          <strong>{route?.name ?? '—'}</strong>
+          <span>{route?.direction ?? '—'}</span>
+          <strong className="eta-card__stop">{activeStop?.name ?? '—'}</strong>
+        </div>
+        <EtaHeadline eta={eta} />
+        <p className="muted small">{etaDetail(eta)}</p>
+        <p className="eta-card__mode">
+          {stopModeText} · {vehicle?.public_label ?? 'Micro'}
+          {isSimulated ? ' · datos simulados' : ''}
+        </p>
+      </div>
+
+      {tripPlan && (
+        <div className={`alert ${tripPlan.valid ? 'alert--ok' : 'alert--warn'}`} role="status">
+          {tripPlan.valid ? (
+            tripPlan.reason
+          ) : (
+            <>
+              <strong>Sin combinación válida en este sentido</strong>
+              <p className="small">
+                La parada de bajada tiene que venir después de tu parada de subida.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
+      <p className="muted small">
+        Realtime:{' '}
+        {realtimeState === 'subscribed'
+          ? 'conectado'
+          : realtimeState === 'error'
+            ? 'error de conexión'
+            : 'conectando...'}
+      </p>
     </section>
   )
 }
