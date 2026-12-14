@@ -22,20 +22,20 @@ function contrastRatio(fg: string, bg: string): number {
 
 describe('accesibilidad WCAG AA y áreas táctiles >= 44 px', () => {
   const pairs: Array<[string, string, string]> = [
-    ['texto principal claro', '#123437', '#f8f6ee'],
-    ['eyebrow verde', '#00684f', '#f8f6ee'],
-    ['texto secundario / nota', '#435754', '#f8f6ee'],
-    ['caption sobre tarjeta', '#435754', '#fffefa'],
-    ['botón Soy pasajero', '#123330', '#a8edcc'],
-    ['botón primario', '#ffffff', '#146149'],
-    ['botón ruta directa', '#ffffff', '#2e6550'],
-    ['chip GPS', '#146149', '#d9f2e4'],
+    ['texto principal claro', '#101b41', '#f5f7ff'],
+    ['eyebrow azul', '#243bd6', '#f5f7ff'],
+    ['texto secundario / nota', '#465273', '#f5f7ff'],
+    ['caption sobre tarjeta', '#465273', '#ffffff'],
+    ['botón Soy pasajero', '#101b41', '#ff873d'],
+    ['botón primario', '#ffffff', '#243bd6'],
+    ['botón ruta directa', '#ffffff', '#243bd6'],
+    ['chip GPS', '#243bd6', '#e2eaff'],
     ['badge Datos simulados', '#634500', '#fae6a3'],
-    ['nav activo', '#00684f', '#ddf3e7'],
-    ['texto motorista oscuro', '#b8d1d0', '#173b3f'],
-    ['botón Compartir ubicación oscuro', '#ffffff', '#2f5a61'],
-    ['botón mint oscuro', '#102f33', '#a4e7c6'],
-    ['placeholder oscuro', '#a9c5c0', '#1a3f43'],
+    ['nav activo', '#243bd6', '#e3ebff'],
+    ['texto motorista oscuro', '#cedafb', '#19284c'],
+    ['botón Compartir ubicación oscuro', '#ffffff', '#354aab'],
+    ['botón naranja oscuro', '#0c1634', '#ff873d'],
+    ['placeholder oscuro', '#b7c7eb', '#172347'],
   ]
 
   it.each(pairs)('cumple contraste AA (>= 4.5:1) para %s', (_label, fg, bg) => {

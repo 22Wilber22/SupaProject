@@ -131,7 +131,7 @@ export function TransitMap({
 
     if (routeLine.length > 0) {
       L.polyline(routeLine, {
-        color: '#2e6550',
+        color: '#243bd6',
         weight: isMini ? 5 : 7,
         opacity: 0.95,
         lineCap: 'round',
