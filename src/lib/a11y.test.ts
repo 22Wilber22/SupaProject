@@ -70,9 +70,14 @@ describe('accesibilidad WCAG AA y áreas táctiles >= 44 px', () => {
 
 describe('contraste de los avisos de conexión usando los colores actuales del CSS', () => {
   const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
+  const rootBlock = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? ''
+  const tokens = new Map(
+    [...rootBlock.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)].map(([, name, hex]) => [name, hex.toLowerCase()]),
+  )
   function color(selector: string, property: string): string {
     const block = css.split(`${selector} {`)[1]?.split('}')[0] ?? ''
-    const value = block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*(#[0-9a-f]{6})`))?.[1]
+    const raw = block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*(#[0-9a-f]{6}|var\\(--[\\w-]+\\))`, 'i'))?.[1]
+    const value = raw?.startsWith('var(') ? tokens.get(raw.slice(4, -1)) : raw
     if (!value) throw new Error(`No se encontró ${property} de ${selector}`)
     return value
   }
