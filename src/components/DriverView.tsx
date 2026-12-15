@@ -61,6 +61,8 @@ export function DriverView({
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [driver, setDriver] = useState<DriverRow | null>(null)
+  const [profileAttempt, setProfileAttempt] = useState(0)
+  const [driverLoadedFor, setDriverLoadedFor] = useState<Session | null>(null)
   const [driverError, setDriverError] = useState<string | null>(null)
 
   const [email, setEmail] = useState('')
@@ -151,31 +153,42 @@ export function DriverView({
     if (!session) {
       setDriver(null)
       setDriverError(null)
+      setDriverLoadedFor(null)
       return
     }
 
     let cancelled = false
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 15000)
     async function loadDriverProfile() {
       setDriverError(null)
-      const { data, error } = await supabase
-        .from('drivers')
-        .select('user_id, display_name, vehicle_id')
-        .maybeSingle()
-
-      if (cancelled) return
-      if (error) {
-        setDriverError(error.message)
+      try {
+        const { data, error } = await supabase
+          .from('drivers')
+          .select('user_id, display_name, vehicle_id')
+          .abortSignal(controller.signal)
+          .maybeSingle()
+        if (cancelled) return
+        setDriverLoadedFor(session)
+        setDriverError(error ? 'No pudimos cargar tu unidad. Probá de nuevo.' : null)
+        setDriver(error ? null : (data as DriverRow | null))
+      } catch {
+        if (cancelled) return
         setDriver(null)
-        return
+        setDriverError('No pudimos cargar tu unidad. Probá de nuevo.')
+        setDriverLoadedFor(session)
+      } finally {
+        window.clearTimeout(timeout)
       }
-      setDriver((data as DriverRow | null) ?? null)
     }
 
     void loadDriverProfile()
     return () => {
       cancelled = true
+      window.clearTimeout(timeout)
+      controller.abort()
     }
-  }, [session])
+  }, [session, profileAttempt])
 
   const sendUpdate = useCallback(
     async (patch: VehicleStatusUpdateInput): Promise<boolean> => {
@@ -371,14 +384,28 @@ export function DriverView({
     )
   }
 
+  if (driverLoadedFor !== session) {
+    return (
+      <section className="card card--dark" role="status" aria-live="polite" aria-busy="true">
+        <p className="muted-dark">Cargando tu unidad...</p>
+      </section>
+    )
+  }
+
   if (driverError || !driver) {
     return (
       <section className="card card--dark stack">
-        <h2 className="title-dark">Cuenta sin unidad asignada</h2>
+        <h2 className="title-dark">{driverError ? 'No pudimos cargar tu unidad' : 'Cuenta sin unidad asignada'}</h2>
         <p className="alert alert--error" role="alert">
           {driverError ??
-            'Tu usuario está autenticado pero no tiene una fila asignada en drivers.'}
+            'Todavía no tenés una unidad asignada. Pedile ayuda a tu administrador.'}
         </p>
+        {driverError && (
+          <button type="button" className="btn btn--mint" onClick={() => {
+            setDriverLoadedFor(null)
+            setProfileAttempt(attempt => attempt + 1)
+          }}>Reintentar</button>
+        )}
         <button type="button" className="btn btn--dark-outline" onClick={handleSignOut}>
           Cerrar sesión
         </button>

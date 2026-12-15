@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useState } from 'react'
 import { HomeSummaryView } from './components/HomeSummaryView'
 import { PassengerView } from './components/PassengerView'
+import { ConnectionNotice } from './components/ConnectionNotice'
 import { ProfileView } from './components/ProfileView'
 
 const DriverView = lazy(() => import('./components/DriverView'))
@@ -175,21 +176,8 @@ export function App() {
             </section>
           )}
 
-          {mode !== 'home' && loading && (
-            <section className={`card ${isDriverMode ? 'card--dark' : ''}`} aria-live="polite">
-              <p className="muted">Cargando ruta y paradas desde Supabase...</p>
-            </section>
-          )}
-
-          {mode !== 'home' && !loading && error && (
-            <section className={`card stack ${isDriverMode ? 'card--dark' : ''}`} role="alert">
-              <p className="alert alert--error">
-                No se pudo cargar la información: {error}
-              </p>
-              <button type="button" className="btn btn--primary" onClick={reload}>
-                Reintentar
-              </button>
-            </section>
+          {mode !== 'home' && (
+            <ConnectionNotice loading={loading} error={error} realtimeState={realtimeState} onRetry={reload} dark={isDriverMode} />
           )}
 
           {mode !== 'home' && !loading && !error && !route && (
@@ -203,7 +191,7 @@ export function App() {
               route={route}
               stops={stops}
               vehicle={vehicle}
-              vehicleStatus={vehicleStatus}
+              vehicleStatus={realtimeState === 'subscribed' ? vehicleStatus : null}
               nowMs={nowMs}
               favoritas={favoritas}
               onOpenFavorite={handleOpenFavorite}
@@ -217,7 +205,7 @@ export function App() {
               stops={stops}
               destinations={destinations}
               vehicle={vehicle}
-              vehicleStatus={vehicleStatus}
+              vehicleStatus={realtimeState === 'subscribed' ? vehicleStatus : null}
               realtimeState={realtimeState}
               nowMs={nowMs}
               selectedStopId={selectedStopId}
