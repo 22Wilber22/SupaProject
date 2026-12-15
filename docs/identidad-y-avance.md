@@ -1,15 +1,21 @@
 # ¿Cuánto Falta? · San Salvador
 
-![Símbolo de la ruta](../public/icons/icon-192.png)
+![Símbolo del busito](../public/icons/icon-192.png)
 
-La línea blanca dibuja la pregunta. El aro marca la salida y el punto naranja representa la parada que espera el pasajero. El símbolo funciona solo en la pestaña y va acompañado del nombre en el encabezado.
+El símbolo es un busito visto de frente, en blanco sobre petróleo, con los faros en amarillo. Sale del ícono del bus del mockup de Figma (`src/assets/bus-dark.svg`). Funciona solo en la pestaña y va acompañado del nombre en el encabezado.
 
-| Uso | Color |
-| --- | --- |
-| Línea de ruta y acciones principales | Azul #243BD6 |
-| Parada y botón de entrada | Naranja #FF873D con texto #101B41 |
-| Fondo del pasajero | #F5F7FF |
-| Fondo del motorista | #0C1634 |
+Paleta S1 Petróleo. Los valores viven en `src/lib/theme.ts` y en `:root` de `src/styles.css` (una prueba verifica que coincidan).
+
+| Uso | Token | Color |
+| --- | --- | --- |
+| Botones primarios, tarjeta de inicio, línea de ruta, pin del bus | `--color-primary` | #0E5E63 |
+| «Soy pasajero», «Compartir ubicación», punto destino | `--color-accent` | #F2C14E con texto #102F33 |
+| Modo motorista | `--color-night` | #102F33 |
+| Fondo claro | `--color-bg` | #F7F6F1 |
+| Texto principal / secundario | `--color-text` / `--color-muted` | #10262A / #4A5B5D |
+| Chip GPS, nav activo, «Subís aquí» | `--color-chip` | #DCEDEA |
+
+El badge «Datos simulados» y el bus sin señal quedan en amarillo y gris: son avisos de estado, no marca.
 
 El archivo maestro es [icon.svg](../public/icons/icon.svg). Para instalación se incluyen PNG de 180, 192 y 512 px con margen para el recorte del sistema. En los ejemplos de llegada, mantené visible la palabra «Ejemplo».
 

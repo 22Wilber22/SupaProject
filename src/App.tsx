@@ -69,7 +69,7 @@ export function App() {
       <div className={`app-shell ${mode === 'passenger' ? 'app-shell--with-nav' : ''}`}>
         <header className="app-header">
           <div className="brand">
-            <img src="/icons/icon.svg?v=2" alt="" width={44} height={44} />
+            <img src="/icons/icon.svg?v=3" alt="" width={44} height={44} />
             <div>
               <h1>¿Cuánto Falta?</h1>
               <p className="subtitle">SAN SALVADOR</p>
