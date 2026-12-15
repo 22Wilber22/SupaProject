@@ -6,6 +6,7 @@ import { ProfileView } from './components/ProfileView'
 const DriverView = lazy(() => import('./components/DriverView'))
 import { useFavoritas } from './hooks/useFavoritas'
 import { useTransitData } from './hooks/useTransitData'
+import { theme } from './lib/theme'
 import type { StopRow } from './types/transit'
 
 type AppMode = 'home' | 'passenger' | 'driver'
@@ -106,16 +107,16 @@ export function App() {
                 </div>
                 <svg viewBox="0 0 300 46" aria-hidden="true">
                   <path d="M9 35H117Q125 35 132 28L140 20Q147 13 155 13H290" fill="none" stroke="white" strokeWidth="4" />
-                  <g fill="#243bd6" stroke="white" strokeWidth="4">
+                  <g fill={theme.primary} stroke="white" strokeWidth="4">
                     <circle cx="9" cy="35" r="6" /><circle cx="62" cy="35" r="6" />
                     <circle cx="218" cy="13" r="6" />
                   </g>
-                  <circle cx="290" cy="13" r="9" fill="#ff873d" stroke="white" strokeWidth="2" />
+                  <circle cx="290" cy="13" r="9" fill={theme.accent} stroke="white" strokeWidth="2" />
                   <g transform="translate(96 3)">
                     <rect width="29" height="32" rx="6" fill="white" />
-                    <rect x="4" y="6" width="21" height="13" rx="2" fill="#101b41" />
-                    <circle cx="7" cy="25" r="2.5" fill="#243bd6" />
-                    <circle cx="22" cy="25" r="2.5" fill="#243bd6" />
+                    <rect x="4" y="6" width="21" height="13" rx="2" fill={theme.text} />
+                    <circle cx="7" cy="25" r="2.5" fill={theme.primary} />
+                    <circle cx="22" cy="25" r="2.5" fill={theme.primary} />
                   </g>
                 </svg>
               </div>

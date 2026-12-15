@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import busIconUrl from '../assets/bus-light.svg'
+import { theme } from '../lib/theme'
 import { slicePathBetween } from '../lib/transit'
 import type {
   RouteRow,
@@ -51,7 +52,7 @@ const LABEL = { permanent: true, className: 'map-label' } as const
 
 function dashedWalk(from: L.LatLngExpression, to: L.LatLngExpression, dash: string) {
   return L.polyline([from, to], {
-    color: '#2f5fd0',
+    color: theme.routeAlt,
     weight: 3,
     opacity: 0.85,
     dashArray: dash,
@@ -131,7 +132,7 @@ export function TransitMap({
 
     if (routeLine.length > 0) {
       L.polyline(routeLine, {
-        color: '#243bd6',
+        color: theme.primary,
         weight: isMini ? 5 : 7,
         opacity: 0.95,
         lineCap: 'round',

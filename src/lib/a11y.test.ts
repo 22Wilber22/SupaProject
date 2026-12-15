@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { theme } from './theme'
 
 function relativeLuminance(hex: string): number {
   const clean = hex.replace('#', '')
@@ -22,20 +23,19 @@ function contrastRatio(fg: string, bg: string): number {
 
 describe('accesibilidad WCAG AA y áreas táctiles >= 44 px', () => {
   const pairs: Array<[string, string, string]> = [
-    ['texto principal claro', '#101b41', '#f5f7ff'],
-    ['eyebrow azul', '#243bd6', '#f5f7ff'],
-    ['texto secundario / nota', '#465273', '#f5f7ff'],
-    ['caption sobre tarjeta', '#465273', '#ffffff'],
-    ['botón Soy pasajero', '#101b41', '#ff873d'],
-    ['botón primario', '#ffffff', '#243bd6'],
-    ['botón ruta directa', '#ffffff', '#243bd6'],
-    ['chip GPS', '#243bd6', '#e2eaff'],
-    ['badge Datos simulados', '#634500', '#fae6a3'],
-    ['nav activo', '#243bd6', '#e3ebff'],
-    ['texto motorista oscuro', '#cedafb', '#19284c'],
-    ['botón Compartir ubicación oscuro', '#ffffff', '#354aab'],
-    ['botón naranja oscuro', '#0c1634', '#ff873d'],
-    ['placeholder oscuro', '#b7c7eb', '#172347'],
+    ['texto principal claro', theme.text, theme.bg],
+    ['eyebrow', theme.primary, theme.bg],
+    ['texto secundario / nota', theme.muted, theme.bg],
+    ['caption sobre tarjeta', theme.muted, theme.surface],
+    ['botón Soy pasajero', theme.text, theme.accent],
+    ['botón primario', theme.surface, theme.primary],
+    ['chip GPS', theme.primary, theme.chip],
+    ['badge Datos simulados', theme.simText, theme.simBg],
+    ['nav activo', theme.primary, theme.chip],
+    ['texto motorista oscuro', theme.textDark, theme.surfaceDark],
+    ['botón Compartir ubicación oscuro', theme.surface, theme.btnDark],
+    ['botón acento oscuro', theme.night, theme.accent],
+    ['placeholder oscuro', theme.placeholderDark, theme.inputDark],
   ]
 
   it.each(pairs)('cumple contraste AA (>= 4.5:1) para %s', (_label, fg, bg) => {
