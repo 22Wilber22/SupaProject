@@ -50,3 +50,23 @@ describe('accesibilidad WCAG AA y áreas táctiles >= 44 px', () => {
     expect(css).toContain('.app-viewport--dark button:focus-visible')
   })
 })
+
+
+describe('contraste de los avisos de conexión usando los colores actuales del CSS', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
+  function color(selector: string, property: string): string {
+    const block = css.split(`${selector} {`)[1]?.split('}')[0] ?? ''
+    const value = block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*(#[0-9a-f]{6})`))?.[1]
+    if (!value) throw new Error(`No se encontró ${property} de ${selector}`)
+    return value
+  }
+  it.each([
+    ['.muted', '.card'],
+    ['.muted-dark', '.card--dark'],
+    ['.btn--primary', '.btn--primary'],
+    ['.btn--mint', '.btn--mint'],
+    ['.alert--error', '.alert--error'],
+  ])('verifica contraste >= 4.5:1 para %s sobre %s', (foreground, background) => {
+    expect(contrastRatio(color(foreground, 'color'), color(background, 'background'))).toBeGreaterThanOrEqual(4.5)
+  })
+})

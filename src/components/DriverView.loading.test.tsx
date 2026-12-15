@@ -48,3 +48,17 @@ it('descarta una respuesta pendiente después de cerrar sesión', async () => {
   expect(container.textContent).toContain('Ingresá')
   expect(container.textContent).not.toContain('Obsoleto')
 })
+it('distingue error de red de falta de unidad y recupera con Reintentar', async () => {
+  mock.profile.mockRejectedValueOnce(new Error('fetch failed'))
+  await render()
+  expect(container.textContent).toContain('No pudimos cargar tu unidad')
+  expect(container.textContent).not.toContain('Cuenta sin unidad asignada')
+  mock.profile.mockResolvedValueOnce({ data: { user_id: 'one', display_name: 'Ana', vehicle_id: 1 }, error: null })
+  const retry = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Reintentar')!
+  retry.focus()
+  expect(document.activeElement).toBe(retry)
+  expect(retry.type).toBe('button')
+  await act(async () => retry.click())
+  expect(container.textContent).toContain('Ana')
+  expect(container.querySelector('[role="alert"]')).toBeNull()
+})
