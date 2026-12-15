@@ -24,22 +24,38 @@ function contrastRatio(fg: string, bg: string): number {
 describe('accesibilidad WCAG AA y áreas táctiles >= 44 px', () => {
   const pairs: Array<[string, string, string]> = [
     ['texto principal claro', theme.text, theme.bg],
-    ['eyebrow', theme.primary, theme.bg],
+    ['primario sobre fondo (eyebrow, enlaces)', theme.primary, theme.bg],
     ['texto secundario / nota', theme.muted, theme.bg],
     ['caption sobre tarjeta', theme.muted, theme.surface],
-    ['botón Soy pasajero', theme.text, theme.accent],
-    ['botón primario', theme.surface, theme.primary],
-    ['chip GPS', theme.primary, theme.chip],
+    ['blanco sobre primario (botón primario, tarjeta de inicio)', theme.surface, theme.primary],
+    ['primario sobre chip (chip GPS, nav activo, Subís aquí)', theme.primary, theme.chip],
+    ['primario sobre superficie alterna (etiqueta de lugar)', theme.primary, theme.surfaceAlt],
+    ['enlace Volver', theme.primaryStrong, theme.bg],
+    ['noche sobre acento (Soy pasajero, Compartir ubicación)', theme.night, theme.accent],
+    ['acento sobre noche (Volver en modo motorista)', theme.accent, theme.night],
     ['badge Datos simulados', theme.simText, theme.simBg],
-    ['nav activo', theme.primary, theme.chip],
-    ['texto motorista oscuro', theme.textDark, theme.surfaceDark],
-    ['botón Compartir ubicación oscuro', theme.surface, theme.btnDark],
-    ['botón acento oscuro', theme.night, theme.accent],
+    ['texto oscuro sobre tarjeta oscura', theme.textDark, theme.surfaceDark],
+    ['etiqueta de campo oscuro', theme.labelDark, theme.surfaceDark],
+    ['eyebrow oscuro', theme.eyebrowDark, theme.night],
+    ['blanco sobre btn-dark', theme.surface, theme.btnDark],
+    ['blanco sobre botón secundario oscuro', theme.surface, theme.btnDarkSecondary],
     ['placeholder oscuro', theme.placeholderDark, theme.inputDark],
+    ['aviso de conexión correcta', theme.okText, theme.chip],
   ]
 
   it.each(pairs)('cumple contraste AA (>= 4.5:1) para %s', (_label, fg, bg) => {
     expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  const graphics: Array<[string, string, string]> = [
+    ['tramo secundario sobre el mapa', theme.routeAlt, theme.surface],
+    ['línea de ruta sobre el mapa', theme.primary, theme.surface],
+    ['foco visible claro', theme.focus, theme.bg],
+    ['foco visible oscuro', theme.accent, theme.night],
+  ]
+
+  it.each(graphics)('cumple contraste de gráficos (>= 3:1) para %s', (_label, fg, bg) => {
+    expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(3)
   })
 
   it('define áreas táctiles >= 44px y foco visible claro/oscuro en styles.css', () => {
