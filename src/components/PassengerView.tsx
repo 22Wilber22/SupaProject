@@ -9,6 +9,7 @@ import {
   STALE_EFFECTIVE_SECONDS,
   walkMinutes,
 } from '../lib/transit'
+import { geoErrorMessage } from '../lib/geo'
 import type { RealtimeConnectionState } from '../hooks/useTransitData'
 import type {
   DestinationRow,
@@ -175,7 +176,7 @@ export function PassengerView({
       },
       (err) => {
         setGeoBusy(false)
-        setGeoMessage(`No pudimos leer tu ubicación: ${err.message}`)
+        setGeoMessage(geoErrorMessage(err))
       },
       { enableHighAccuracy: true, timeout: 8000 }
     )
