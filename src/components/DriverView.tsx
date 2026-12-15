@@ -61,6 +61,7 @@ export function DriverView({
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [driver, setDriver] = useState<DriverRow | null>(null)
+  const [driverLoadedFor, setDriverLoadedFor] = useState<Session | null>(null)
   const [driverError, setDriverError] = useState<string | null>(null)
 
   const [email, setEmail] = useState('')
@@ -151,24 +152,28 @@ export function DriverView({
     if (!session) {
       setDriver(null)
       setDriverError(null)
+      setDriverLoadedFor(null)
       return
     }
 
     let cancelled = false
     async function loadDriverProfile() {
       setDriverError(null)
-      const { data, error } = await supabase
-        .from('drivers')
-        .select('user_id, display_name, vehicle_id')
-        .maybeSingle()
-
-      if (cancelled) return
-      if (error) {
-        setDriverError(error.message)
+      try {
+        const { data, error } = await supabase
+          .from('drivers')
+          .select('user_id, display_name, vehicle_id')
+          .maybeSingle()
+        if (cancelled) return
+        setDriverLoadedFor(session)
+        setDriverError(error ? 'No pudimos cargar tu unidad. Probá de nuevo.' : null)
+        setDriver(error ? null : (data as DriverRow | null))
+      } catch {
+        if (cancelled) return
         setDriver(null)
-        return
+        setDriverError('No pudimos cargar tu unidad. Probá de nuevo.')
+        setDriverLoadedFor(session)
       }
-      setDriver((data as DriverRow | null) ?? null)
     }
 
     void loadDriverProfile()
@@ -367,6 +372,14 @@ export function DriverView({
           Solo motoristas con una unidad asignada pueden compartir ubicación. Los pasajeros no
           necesitan cuenta.
         </p>
+      </section>
+    )
+  }
+
+  if (driverLoadedFor !== session) {
+    return (
+      <section className="card card--dark" role="status" aria-live="polite" aria-busy="true">
+        <p className="muted-dark">Cargando tu unidad...</p>
       </section>
     )
   }
