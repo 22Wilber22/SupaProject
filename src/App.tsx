@@ -1,6 +1,4 @@
 import { Suspense, lazy, useCallback, useState } from 'react'
-import busDarkIcon from './assets/bus-dark.svg'
-import busLightIcon from './assets/bus-light.svg'
 import { HomeSummaryView } from './components/HomeSummaryView'
 import { PassengerView } from './components/PassengerView'
 import { ConnectionNotice } from './components/ConnectionNotice'
@@ -9,6 +7,7 @@ import { ProfileView } from './components/ProfileView'
 const DriverView = lazy(() => import('./components/DriverView'))
 import { useFavoritas } from './hooks/useFavoritas'
 import { useTransitData } from './hooks/useTransitData'
+import { theme } from './lib/theme'
 import type { StopRow } from './types/transit'
 
 type AppMode = 'home' | 'passenger' | 'driver'
@@ -71,14 +70,7 @@ export function App() {
       <div className={`app-shell ${mode === 'passenger' ? 'app-shell--with-nav' : ''}`}>
         <header className="app-header">
           <div className="brand">
-            <div className={`brand-badge ${isDriverMode ? 'brand-badge--dark' : ''}`}>
-              <img
-                src={isDriverMode ? busDarkIcon : busLightIcon}
-                alt=""
-                width={20}
-                height={20}
-              />
-            </div>
+            <img src="/icons/icon.svg?v=3" alt="" width={44} height={44} />
             <div>
               <h1>¿Cuánto Falta?</h1>
               <p className="subtitle">SAN SALVADOR</p>
@@ -101,54 +93,33 @@ export function App() {
           {mode === 'home' && (
             <section className="home-screen">
               <div className="home-copy">
-                <span className="eyebrow">MICROS EN TIEMPO REAL</span>
-                <h2>Sabé cuánto falta para que pase tu micro.</h2>
-                <p className="muted">
-                  El motorista comparte su ubicación y vos ves en vivo cuándo llega a tu parada.
-                  Sin esperar a ciegas.
-                </p>
+                <h2>Tu micro viene.<br /><span>¿Cuánto falta?</span></h2>
+                <p className="muted">Elegí tu parada y mirá en vivo cuánto falta para que llegue el micro.</p>
               </div>
 
-              <div className="concept-preview" aria-hidden="true">
+              <div className="concept-preview">
                 <div className="concept-preview__meta">
-                  <strong>Ruta 42</strong>
-                  <span>Hacia Centro</span>
-                  <strong className="concept-preview__stop">Parque Cuscatlán</strong>
+                  <strong>Ruta 42 · Centro</strong>
+                  <span>Ejemplo</span>
                 </div>
-                <p className="concept-preview__eta">En 4 min</p>
-                <div className="concept-preview__track">
-                  <span className="concept-preview__bus" />
-                  <span className="concept-preview__line" />
-                  <span className="concept-preview__stop-dot" />
+                <div className="concept-preview__eta">
+                  <strong>En 4 min</strong>
+                  <span>Parque Cuscatlán</span>
                 </div>
-                <p className="concept-preview__caption">Última señal hace 3 s</p>
-              </div>
-
-              <div className="concept-steps">
-                <h3 className="concept-steps__title">Cómo funciona</h3>
-                <ol>
-                  <li>
-                    <span className="concept-steps__num">1</span>
-                    <div>
-                      <strong>Decí a dónde vas</strong>
-                      <p>Elegí tu destino y la ruta que te sirve.</p>
-                    </div>
-                  </li>
-                  <li>
-                    <span className="concept-steps__num">2</span>
-                    <div>
-                      <strong>Te mostramos tu parada</strong>
-                      <p>Solo la más cercana por donde viene el micro, no todas.</p>
-                    </div>
-                  </li>
-                  <li>
-                    <span className="concept-steps__num">3</span>
-                    <div>
-                      <strong>Mirá cuánto falta</strong>
-                      <p>La llegada se actualiza en vivo con la ubicación del micro.</p>
-                    </div>
-                  </li>
-                </ol>
+                <svg viewBox="0 0 300 46" aria-hidden="true">
+                  <path d="M9 35H117Q125 35 132 28L140 20Q147 13 155 13H290" fill="none" stroke="white" strokeWidth="4" />
+                  <g fill={theme.primary} stroke="white" strokeWidth="4">
+                    <circle cx="9" cy="35" r="6" /><circle cx="62" cy="35" r="6" />
+                    <circle cx="218" cy="13" r="6" />
+                  </g>
+                  <circle cx="290" cy="13" r="9" fill={theme.accent} stroke="white" strokeWidth="2" />
+                  <g transform="translate(96 3)">
+                    <rect width="29" height="32" rx="6" fill="white" />
+                    <rect x="4" y="6" width="21" height="13" rx="2" fill={theme.text} />
+                    <circle cx="7" cy="25" r="2.5" fill={theme.primary} />
+                    <circle cx="22" cy="25" r="2.5" fill={theme.primary} />
+                  </g>
+                </svg>
               </div>
 
               <div className="stack">
@@ -160,15 +131,42 @@ export function App() {
                     setMode('passenger')
                   }}
                 >
-                  Soy pasajero
+                  Soy pasajero <span aria-hidden="true">→</span>
                 </button>
                 <button
                   type="button"
                   className="btn btn--role-driver"
                   onClick={() => setMode('driver')}
                 >
-                  Soy motorista
+                  Soy motorista <span aria-hidden="true">→</span>
                 </button>
+              </div>
+
+              <div className="concept-steps">
+                <h3 className="concept-steps__title">Cómo funciona</h3>
+                <ol>
+                  <li>
+                    <span className="concept-steps__num">1</span>
+                    <div>
+                      <strong>Decí a dónde vas</strong>
+                      <p>Buscá un lugar o una parada en el mapa.</p>
+                    </div>
+                  </li>
+                  <li>
+                    <span className="concept-steps__num">2</span>
+                    <div>
+                      <strong>Te mostramos tu parada</strong>
+                      <p>Usá tu ubicación o elegí una parada de la lista.</p>
+                    </div>
+                  </li>
+                  <li>
+                    <span className="concept-steps__num">3</span>
+                    <div>
+                      <strong>Mirá cuánto falta</strong>
+                      <p>La llegada se actualiza en vivo con la ubicación del micro.</p>
+                    </div>
+                  </li>
+                </ol>
               </div>
 
               <p className="home-note">

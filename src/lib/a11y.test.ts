@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { theme } from './theme'
 
 function relativeLuminance(hex: string): number {
   const clean = hex.replace('#', '')
@@ -22,24 +23,39 @@ function contrastRatio(fg: string, bg: string): number {
 
 describe('accesibilidad WCAG AA y áreas táctiles >= 44 px', () => {
   const pairs: Array<[string, string, string]> = [
-    ['texto principal claro', '#123437', '#f8f6ee'],
-    ['eyebrow verde', '#00684f', '#f8f6ee'],
-    ['texto secundario / nota', '#435754', '#f8f6ee'],
-    ['caption sobre tarjeta', '#435754', '#fffefa'],
-    ['botón Soy pasajero', '#123330', '#a8edcc'],
-    ['botón primario', '#ffffff', '#146149'],
-    ['botón ruta directa', '#ffffff', '#2e6550'],
-    ['chip GPS', '#146149', '#d9f2e4'],
-    ['badge Datos simulados', '#634500', '#fae6a3'],
-    ['nav activo', '#00684f', '#ddf3e7'],
-    ['texto motorista oscuro', '#b8d1d0', '#173b3f'],
-    ['botón Compartir ubicación oscuro', '#ffffff', '#2f5a61'],
-    ['botón mint oscuro', '#102f33', '#a4e7c6'],
-    ['placeholder oscuro', '#a9c5c0', '#1a3f43'],
+    ['texto principal claro', theme.text, theme.bg],
+    ['primario sobre fondo (eyebrow, enlaces)', theme.primary, theme.bg],
+    ['texto secundario / nota', theme.muted, theme.bg],
+    ['caption sobre tarjeta', theme.muted, theme.surface],
+    ['blanco sobre primario (botón primario, tarjeta de inicio)', theme.surface, theme.primary],
+    ['primario sobre chip (chip GPS, nav activo, Subís aquí)', theme.primary, theme.chip],
+    ['primario sobre superficie alterna (etiqueta de lugar)', theme.primary, theme.surfaceAlt],
+    ['enlace Volver', theme.primaryStrong, theme.bg],
+    ['noche sobre acento (Soy pasajero, Compartir ubicación)', theme.night, theme.accent],
+    ['acento sobre noche (Volver en modo motorista)', theme.accent, theme.night],
+    ['badge Datos simulados', theme.simText, theme.simBg],
+    ['texto oscuro sobre tarjeta oscura', theme.textDark, theme.surfaceDark],
+    ['etiqueta de campo oscuro', theme.labelDark, theme.surfaceDark],
+    ['eyebrow oscuro', theme.eyebrowDark, theme.night],
+    ['blanco sobre btn-dark', theme.surface, theme.btnDark],
+    ['blanco sobre botón secundario oscuro', theme.surface, theme.btnDarkSecondary],
+    ['placeholder oscuro', theme.placeholderDark, theme.inputDark],
+    ['aviso de conexión correcta', theme.okText, theme.chip],
   ]
 
   it.each(pairs)('cumple contraste AA (>= 4.5:1) para %s', (_label, fg, bg) => {
     expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  const graphics: Array<[string, string, string]> = [
+    ['tramo secundario sobre el mapa', theme.routeAlt, theme.surface],
+    ['línea de ruta sobre el mapa', theme.primary, theme.surface],
+    ['foco visible claro', theme.focus, theme.bg],
+    ['foco visible oscuro', theme.accent, theme.night],
+  ]
+
+  it.each(graphics)('cumple contraste de gráficos (>= 3:1) para %s', (_label, fg, bg) => {
+    expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(3)
   })
 
   it('define áreas táctiles >= 44px y foco visible claro/oscuro en styles.css', () => {
@@ -54,9 +70,14 @@ describe('accesibilidad WCAG AA y áreas táctiles >= 44 px', () => {
 
 describe('contraste de los avisos de conexión usando los colores actuales del CSS', () => {
   const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
+  const rootBlock = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? ''
+  const tokens = new Map(
+    [...rootBlock.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)].map(([, name, hex]) => [name, hex.toLowerCase()]),
+  )
   function color(selector: string, property: string): string {
     const block = css.split(`${selector} {`)[1]?.split('}')[0] ?? ''
-    const value = block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*(#[0-9a-f]{6})`))?.[1]
+    const raw = block.match(new RegExp(`(?:^|[;\\s])${property}:\\s*(#[0-9a-f]{6}|var\\(--[\\w-]+\\))`, 'i'))?.[1]
+    const value = raw?.startsWith('var(') ? tokens.get(raw.slice(4, -1)) : raw
     if (!value) throw new Error(`No se encontró ${property} de ${selector}`)
     return value
   }
