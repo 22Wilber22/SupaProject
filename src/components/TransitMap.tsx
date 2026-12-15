@@ -79,6 +79,9 @@ export function TransitMap({
   const staticLayerRef = useRef<L.LayerGroup | null>(null)
   const busLayerRef = useRef<L.LayerGroup | null>(null)
   const fittedKeyRef = useRef<string | null>(null)
+  const lastFitRef = useRef<{ bounds: L.LatLngBounds; options: L.FitBoundsOptions } | null>(
+    null
+  )
 
   useEffect(() => {
     const el = containerRef.current
@@ -106,12 +109,29 @@ export function TransitMap({
     busLayerRef.current = L.layerGroup().addTo(map)
     mapRef.current = map
 
+    // Leaflet mide el contenedor una sola vez al crearse. Si el tamaño cambia
+    // después (carga diferida, barra de scroll, fuentes), los mosaicos quedan
+    // corridos y se ve una franja gris. Se vuelve a medir y, en el minimapa
+    // (que no se arrastra), se vuelve a encuadrar la ruta.
+    const remeasure = () => {
+      map.invalidateSize({ pan: false })
+      const fit = lastFitRef.current
+      if (isMini && fit) map.fitBounds(fit.bounds, fit.options)
+    }
+    const frame = requestAnimationFrame(remeasure)
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(remeasure) : null
+    observer?.observe(el)
+
     return () => {
+      cancelAnimationFrame(frame)
+      observer?.disconnect()
       map.remove()
       mapRef.current = null
       staticLayerRef.current = null
       busLayerRef.current = null
       fittedKeyRef.current = null
+      lastFitRef.current = null
     }
   }, [isMini])
 
@@ -241,10 +261,12 @@ export function TransitMap({
             ? L.latLngBounds(routeLine)
             : null
       if (bounds && bounds.isValid()) {
-        map.fitBounds(bounds, {
+        const options: L.FitBoundsOptions = {
           padding: isMini ? [18, 18] : [44, 44],
           maxZoom: 17,
-        })
+        }
+        map.fitBounds(bounds, options)
+        lastFitRef.current = { bounds, options }
       }
       fittedKeyRef.current = fitKey
     }
