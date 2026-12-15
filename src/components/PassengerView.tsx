@@ -34,6 +34,9 @@ interface PassengerViewProps {
   onSelectStop: (stop: StopRow) => void
   isFav: (stopId: number, routeId: number) => boolean
   onToggleFav: (stop: StopRow) => void
+  /** Destino elegido; vive en App para no perderse al cambiar de pestaña. */
+  selectedPlace: PlaceSearchResult | null
+  onSelectPlace: (place: PlaceSearchResult | null) => void
 }
 
 interface LatLng {
@@ -81,11 +84,12 @@ export function PassengerView({
   onSelectStop,
   isFav,
   onToggleFav,
+  selectedPlace,
+  onSelectPlace,
 }: PassengerViewProps) {
   const [manualStopId, setManualStopId] = useState<number | null>(selectedStopId)
   const [userPosition, setUserPosition] = useState<LatLng | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedPlace, setSelectedPlace] = useState<PlaceSearchResult | null>(null)
   const [destOpen, setDestOpen] = useState(false)
   const [listOpen, setListOpen] = useState(false)
   const [geoMessage, setGeoMessage] = useState<string | null>(null)
@@ -239,7 +243,7 @@ export function PassengerView({
                 onChange={(e) => {
                   setSearchQuery(e.target.value)
                   if (e.target.value.trim() === '') {
-                    setSelectedPlace(null)
+                    onSelectPlace(null)
                   }
                 }}
               />
@@ -264,7 +268,7 @@ export function PassengerView({
                         isSelected ? 'search-result-btn--selected' : ''
                       }`}
                       onClick={() => {
-                        setSelectedPlace(place)
+                        onSelectPlace(place)
                         setDestOpen(false)
                       }}
                     >
