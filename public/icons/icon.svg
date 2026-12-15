@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#00684f" />
-  <rect x="16" y="13" width="32" height="33" rx="6" fill="#fffefa" />
-  <rect x="20" y="18" width="24" height="12" rx="2.5" fill="#00684f" />
-  <circle cx="23" cy="39" r="3" fill="#a8edcc" />
-  <circle cx="41" cy="39" r="3" fill="#a8edcc" />
-  <rect x="19" y="46" width="6" height="5" rx="2" fill="#fffefa" />
-  <rect x="39" y="46" width="6" height="5" rx="2" fill="#fffefa" />
+  <title>¿Cuánto Falta?</title>
+  <rect width="64" height="64" rx="14" fill="#0E5E63"/>
+  <rect x="17" y="12" width="30" height="34" rx="7" fill="none" stroke="white" stroke-width="4.5"/>
+  <path d="M17 29H47M23 46V52M41 46V52" stroke="white" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="24.5" cy="38" r="2.6" fill="#F2C14E"/>
+  <circle cx="39.5" cy="38" r="2.6" fill="#F2C14E"/>
 </svg>
