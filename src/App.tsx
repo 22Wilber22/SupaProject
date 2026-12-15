@@ -8,7 +8,7 @@ const DriverView = lazy(() => import('./components/DriverView'))
 import { useFavoritas } from './hooks/useFavoritas'
 import { useTransitData } from './hooks/useTransitData'
 import { theme } from './lib/theme'
-import type { StopRow } from './types/transit'
+import type { PlaceSearchResult, StopRow } from './types/transit'
 
 type AppMode = 'home' | 'passenger' | 'driver'
 type PassengerTab = 'inicio' | 'mapa' | 'perfil'
@@ -17,6 +17,10 @@ export function App() {
   const [mode, setMode] = useState<AppMode>('home')
   const [passengerTab, setPassengerTab] = useState<PassengerTab>('inicio')
   const [selectedStopId, setSelectedStopId] = useState<number | null>(null)
+  const [placeChoice, setPlaceChoice] = useState<{
+    routeId: number
+    place: PlaceSearchResult
+  } | null>(null)
 
   const {
     loading,
@@ -37,6 +41,17 @@ export function App() {
   const { favoritas, add, remove, isFav, registrarUso, clear } = useFavoritas()
 
   const isDriverMode = mode === 'driver'
+
+  // El destino se guarda junto con su ruta: si la ruta cambia, deja de aplicar.
+  const selectedPlace =
+    placeChoice && route && placeChoice.routeId === route.id ? placeChoice.place : null
+
+  const handleSelectPlace = useCallback(
+    (place: PlaceSearchResult | null) => {
+      setPlaceChoice(place && route ? { routeId: route.id, place } : null)
+    },
+    [route]
+  )
 
   const handleSelectStop = useCallback(
     (stop: StopRow) => {
@@ -212,6 +227,8 @@ export function App() {
               onSelectStop={handleSelectStop}
               isFav={isFav}
               onToggleFav={handleToggleFav}
+              selectedPlace={selectedPlace}
+              onSelectPlace={handleSelectPlace}
             />
           )}
 
