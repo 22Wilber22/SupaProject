@@ -16,6 +16,9 @@ export const PASSED_TOLERANCE_METERS = 60
 // shortcut: velocidad urbana fija de 18 km/h (5 m/s), calibrar con historial real cuando exista
 export const DEFAULT_BUS_SPEED_MPS = 5
 
+// shortcut: caminata máxima aceptable desde la parada de bajada (supuesto del plan MVP)
+export const MAX_WALK_METERS = 800
+
 const EARTH_RADIUS_METERS = 6371000
 
 const toRadians = (deg: number): number => (deg * Math.PI) / 180
@@ -264,6 +267,18 @@ export function planTripToDestination(
   }
 
   const { stop: alightingStop, distanceMeters: walkMeters } = nearest
+  if (walkMeters > MAX_WALK_METERS) {
+    return {
+      valid: false,
+      boardingStop,
+      alightingStop,
+      destination,
+      walkMeters,
+      stopsCount: 0,
+      reason: `Este lugar queda lejos de la ruta (~${walkMeters} m caminando desde la parada más cercana).`,
+    }
+  }
+
   if (alightingStop.seq <= boardingStop.seq) {
     return {
       valid: false,

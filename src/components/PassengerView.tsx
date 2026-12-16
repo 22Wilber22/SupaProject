@@ -4,12 +4,15 @@ import {
   filterPlaces,
   getSignalStatus,
   haversineMeters,
+  MAX_WALK_METERS,
+  normalizeSearchText,
   pickRelevantStop,
   planTripToDestination,
   STALE_EFFECTIVE_SECONDS,
   walkMinutes,
 } from '../lib/transit'
 import { geoErrorMessage } from '../lib/geo'
+import { geocodePlaces, MIN_QUERY_LENGTH } from '../lib/geocode'
 import type { RealtimeConnectionState } from '../hooks/useTransitData'
 import type {
   DestinationRow,
@@ -37,6 +40,14 @@ interface PassengerViewProps {
   /** Destino elegido; vive en App para no perderse al cambiar de pestaña. */
   selectedPlace: PlaceSearchResult | null
   onSelectPlace: (place: PlaceSearchResult | null) => void
+}
+
+type MapSearchState = 'idle' | 'loading' | 'done' | 'error'
+
+const PLACE_TAG: Record<PlaceSearchResult['kind'], string> = {
+  destination: 'Destino',
+  stop: 'Parada',
+  place: 'Lugar',
 }
 
 interface LatLng {
@@ -94,7 +105,12 @@ export function PassengerView({
   const [listOpen, setListOpen] = useState(false)
   const [geoMessage, setGeoMessage] = useState<string | null>(null)
   const [geoBusy, setGeoBusy] = useState(false)
+  const [mapResults, setMapResults] = useState<PlaceSearchResult[]>([])
+  const [mapSearch, setMapSearch] = useState<MapSearchState>('idle')
+  const mapAbortRef = useRef<AbortController | null>(null)
   const etaRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => () => mapAbortRef.current?.abort(), [])
 
   useEffect(() => {
     if (selectedStopId != null) {
@@ -129,6 +145,52 @@ export function PassengerView({
     () => filterPlaces(destinations, stops, searchQuery),
     [destinations, stops, searchQuery]
   )
+
+  const trimmedQuery = searchQuery.trim()
+  const canSearchMap = normalizeSearchText(searchQuery).length >= MIN_QUERY_LENGTH
+
+  const resetMapSearch = () => {
+    mapAbortRef.current?.abort()
+    mapAbortRef.current = null
+    setMapResults([])
+    setMapSearch('idle')
+  }
+
+  const runMapSearch = async () => {
+    if (!canSearchMap) return
+    mapAbortRef.current?.abort()
+    const controller = new AbortController()
+    mapAbortRef.current = controller
+    setMapSearch('loading')
+    setMapResults([])
+    const outcome = await geocodePlaces(trimmedQuery, controller.signal)
+    if (outcome.status === 'aborted' || mapAbortRef.current !== controller) return
+    mapAbortRef.current = null
+    setMapResults(outcome.results)
+    setMapSearch(outcome.status === 'error' ? 'error' : 'done')
+  }
+
+  const choosePlace = (place: PlaceSearchResult) => {
+    onSelectPlace(place)
+    setDestOpen(false)
+  }
+
+  const renderPlaceButton = (place: PlaceSearchResult) => {
+    const isSelected = selectedPlace?.kind === place.kind && selectedPlace?.id === place.id
+    return (
+      <button
+        key={`${place.kind}-${place.id}`}
+        type="button"
+        role="option"
+        aria-selected={isSelected}
+        className={`search-result-btn ${isSelected ? 'search-result-btn--selected' : ''}`}
+        onClick={() => choosePlace(place)}
+      >
+        <span>{place.name}</span>
+        <span className="place-tag">{PLACE_TAG[place.kind]}</span>
+      </button>
+    )
+  }
 
   const eta = useMemo(
     () => estimateArrival(route?.path ?? [], stops, activeStop, vehicleStatus, nowMs),
@@ -240,46 +302,75 @@ export function PassengerView({
                 type="search"
                 placeholder="Escribí un lugar o parada..."
                 value={searchQuery}
+                enterKeyHint="search"
                 onChange={(e) => {
                   setSearchQuery(e.target.value)
+                  resetMapSearch()
                   if (e.target.value.trim() === '') {
                     onSelectPlace(null)
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    void runMapSearch()
                   }
                 }}
               />
             </label>
 
-            {filteredPlaces.length === 0 ? (
-              <p className="muted small" role="status">
-                No encontramos ese lugar en esta ruta
-              </p>
-            ) : (
+            {filteredPlaces.length > 0 && (
               <div className="search-results" role="listbox" aria-label="Lugares en esta ruta">
-                {filteredPlaces.map((place) => {
-                  const isSelected =
-                    selectedPlace?.kind === place.kind && selectedPlace?.id === place.id
-                  return (
-                    <button
-                      key={`${place.kind}-${place.id}`}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      className={`search-result-btn ${
-                        isSelected ? 'search-result-btn--selected' : ''
-                      }`}
-                      onClick={() => {
-                        onSelectPlace(place)
-                        setDestOpen(false)
-                      }}
-                    >
-                      <span>{place.name}</span>
-                      <span className="place-tag">
-                        {place.kind === 'destination' ? 'Destino' : 'Parada'}
-                      </span>
-                    </button>
-                  )
-                })}
+                {filteredPlaces.map(renderPlaceButton)}
               </div>
+            )}
+
+            {filteredPlaces.length === 0 && mapSearch === 'idle' && (
+              <div className="stack">
+                <p className="muted small" role="status">
+                  No encontramos ese lugar en esta ruta
+                </p>
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => void runMapSearch()}
+                  disabled={!canSearchMap}
+                >
+                  Buscar "{trimmedQuery}" en el mapa
+                </button>
+                {!canSearchMap && (
+                  <p className="muted small">
+                    Escribí al menos {MIN_QUERY_LENGTH} letras para buscar en el mapa.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {mapSearch === 'loading' && (
+              <p className="muted small" role="status">
+                Buscando…
+              </p>
+            )}
+
+            {mapSearch === 'error' && (
+              <p className="muted small" role="status">
+                No pudimos buscar ahora. Probá de nuevo.
+              </p>
+            )}
+
+            {mapSearch === 'done' && mapResults.length === 0 && (
+              <p className="muted small" role="status">
+                No encontramos "{trimmedQuery}" en el mapa.
+              </p>
+            )}
+
+            {mapResults.length > 0 && (
+              <>
+                <div className="search-results" role="listbox" aria-label="Lugares en el mapa">
+                  {mapResults.map(renderPlaceButton)}
+                </div>
+                <p className="muted small">Búsqueda © OpenStreetMap</p>
+              </>
             )}
           </div>
         )}
@@ -389,10 +480,19 @@ export function PassengerView({
 
       {tripPlan && !tripPlan.valid && (
         <div className="alert alert--warn" role="status">
-          <strong>Sin combinación válida en este sentido</strong>
-          <p className="small">
-            La parada de bajada tiene que venir después de tu parada de subida.
-          </p>
+          {tripPlan.walkMeters > MAX_WALK_METERS ? (
+            <>
+              <strong>Queda lejos de esta ruta</strong>
+              <p className="small">{tripPlan.reason}</p>
+            </>
+          ) : (
+            <>
+              <strong>Sin combinación válida en este sentido</strong>
+              <p className="small">
+                La parada de bajada tiene que venir después de tu parada de subida.
+              </p>
+            </>
+          )}
         </div>
       )}
 
