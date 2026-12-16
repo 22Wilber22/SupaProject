@@ -9,6 +9,7 @@ import {
   interpolatePointAtFraction,
   normalizeSearchText,
   pickRelevantStop,
+  MAX_WALK_METERS,
   planTripToDestination,
   slicePathBetween,
 } from './transit'
@@ -177,6 +178,16 @@ describe('planTripToDestination', () => {
     const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], DEST_NEAR_STOP_1)
     expect(plan.valid).toBe(false)
     expect(plan.reason).toContain('Sin combinación válida en este sentido')
+  })
+})
+
+describe('planTripToDestination · caminata máxima', () => {
+  it('rechaza un destino a más de 800 m de cualquier parada', () => {
+    const far = { id: 99, name: 'El Tunco', lat: 13.4936, lng: -89.3836 }
+    const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], far)
+    expect(plan.valid).toBe(false)
+    expect(plan.walkMeters).toBeGreaterThan(MAX_WALK_METERS)
+    expect(plan.reason).toContain('queda lejos de la ruta')
   })
 })
 

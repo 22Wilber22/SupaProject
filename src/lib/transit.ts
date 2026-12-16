@@ -244,6 +244,9 @@ export function findNearestStop(
   return { stop: bestStop, distanceMeters: Math.round(bestDist) }
 }
 
+/** Caminata máxima aceptable entre la parada de bajada y el destino (supuesto del plan MVP). */
+export const MAX_WALK_METERS = 800
+
 /** Valida si la ruta de sentido único lleva desde la parada de subida hasta el destino elegido. */
 export function planTripToDestination(
   stops: StopRow[],
@@ -264,6 +267,18 @@ export function planTripToDestination(
   }
 
   const { stop: alightingStop, distanceMeters: walkMeters } = nearest
+  if (walkMeters > MAX_WALK_METERS) {
+    return {
+      valid: false,
+      boardingStop,
+      alightingStop,
+      destination,
+      walkMeters,
+      stopsCount: 0,
+      reason: `Este lugar queda lejos de la ruta: ~${walkMeters} m a pie desde ${alightingStop.name}.`,
+    }
+  }
+
   if (alightingStop.seq <= boardingStop.seq) {
     return {
       valid: false,
