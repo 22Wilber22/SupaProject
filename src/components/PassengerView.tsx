@@ -4,6 +4,7 @@ import {
   filterPlaces,
   getSignalStatus,
   haversineMeters,
+  MAX_WALK_METERS,
   normalizeSearchText,
   pickRelevantStop,
   planTripToDestination,
@@ -479,10 +480,19 @@ export function PassengerView({
 
       {tripPlan && !tripPlan.valid && (
         <div className="alert alert--warn" role="status">
-          <strong>Sin combinación válida en este sentido</strong>
-          <p className="small">
-            La parada de bajada tiene que venir después de tu parada de subida.
-          </p>
+          {tripPlan.walkMeters > MAX_WALK_METERS ? (
+            <>
+              <strong>Queda lejos de esta ruta</strong>
+              <p className="small">{tripPlan.reason}</p>
+            </>
+          ) : (
+            <>
+              <strong>Sin combinación válida en este sentido</strong>
+              <p className="small">
+                La parada de bajada tiene que venir después de tu parada de subida.
+              </p>
+            </>
+          )}
         </div>
       )}
 

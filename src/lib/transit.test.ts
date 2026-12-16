@@ -6,6 +6,7 @@ import {
   formatNextBusLabel,
   formatRouteLabel,
   getSignalStatus,
+  MAX_WALK_METERS,
   interpolatePointAtFraction,
   normalizeSearchText,
   pickRelevantStop,
@@ -177,6 +178,26 @@ describe('planTripToDestination', () => {
     const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], DEST_NEAR_STOP_1)
     expect(plan.valid).toBe(false)
     expect(plan.reason).toContain('Sin combinación válida en este sentido')
+  })
+
+  it('rechaza un lugar a más de 800 m de la parada más cercana y dice cuánto queda', () => {
+    // ~1,1 km al norte de Parada 6
+    const farPlace: DestinationRow = { id: -1, name: 'Lejos', lat: 13.7085, lng: -89.205 }
+    const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], farPlace)
+    expect(plan.valid).toBe(false)
+    expect(plan.walkMeters).toBeGreaterThan(MAX_WALK_METERS)
+    expect(plan.reason).toBe(
+      `Este lugar queda lejos de la ruta (~${plan.walkMeters} m caminando desde la parada más cercana).`
+    )
+  })
+
+  it('acepta un lugar a menos de 800 m de la parada más cercana', () => {
+    // ~550 m al norte de Parada 6
+    const nearPlace: DestinationRow = { id: -2, name: 'Cerca', lat: 13.7035, lng: -89.205 }
+    const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], nearPlace)
+    expect(plan.walkMeters).toBeLessThanOrEqual(MAX_WALK_METERS)
+    expect(plan.valid).toBe(true)
+    expect(plan.alightingStop.seq).toBe(6)
   })
 })
 

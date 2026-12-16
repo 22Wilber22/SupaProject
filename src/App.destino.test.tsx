@@ -201,4 +201,41 @@ describe('destino del pasajero', () => {
 
     expect(container.textContent).toContain('No pudimos buscar ahora. Probá de nuevo.')
   })
+
+  it('avisa que el lugar queda lejos de la ruta en vez de dar un plan falso', async () => {
+    resetGeocodeState()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify([
+              { place_id: 7, lat: '13.6929', lon: '-89.2182', display_name: 'Lugar lejano, SS' },
+              { place_id: 8, lat: '13.75', lon: '-89.30', display_name: 'Muy lejos, SS' },
+            ]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+      )
+    )
+
+    clickButton(container, /Soy pasajero/)
+    clickButton(container, 'Mapa')
+    clickButton(container, /¿A dónde vas\?/)
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]')
+    if (!input) throw new Error('No encontré el buscador')
+    typeInto(input, 'Muy lejos')
+    clickButton(container, /Buscar "Muy lejos" en el mapa/)
+    await flush()
+
+    const option = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="option"]')).find(
+      (b) => b.textContent?.includes('Muy lejos')
+    )
+    act(() => option?.click())
+
+    expect(container.textContent).toContain('Queda lejos de esta ruta')
+    expect(container.textContent).toMatch(
+      /Este lugar queda lejos de la ruta \(~\d+ m caminando desde la parada más cercana\)\./
+    )
+    expect(container.textContent).not.toContain('Bajá en')
+  })
 })
