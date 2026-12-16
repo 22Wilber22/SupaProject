@@ -82,7 +82,7 @@ export interface FavoritaItem {
 }
 
 export interface PlaceSearchResult {
-  kind: 'destination' | 'stop'
+  kind: 'destination' | 'stop' | 'place'
   id: number
   name: string
   lat: number
