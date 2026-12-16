@@ -13,6 +13,9 @@ import {
 } from '../lib/transit'
 import { geoErrorMessage } from '../lib/geo'
 import { geocodePlaces, MIN_QUERY_LENGTH } from '../lib/geocode'
+import { testRoutesEnabled } from '../lib/testRoutes'
+import { planItineraries, type NetworkRoute } from '../lib/tripPlanner'
+import { useTestRoutes } from '../hooks/useTestRoutes'
 import type { RealtimeConnectionState } from '../hooks/useTransitData'
 import type {
   DestinationRow,
@@ -24,6 +27,7 @@ import type {
   VehicleStatusRow,
 } from '../types/transit'
 import { LazyTransitMap } from './LazyTransitMap'
+import { ItineraryCard } from './ItineraryCard'
 
 interface PassengerViewProps {
   route: RouteRow | null
@@ -53,6 +57,16 @@ const PLACE_TAG: Record<PlaceSearchResult['kind'], string> = {
 interface LatLng {
   lat: number
   lng: number
+}
+
+/** Paradas de las rutas de prueba para la búsqueda local, sin repetir nombres. */
+function uniqueByName(stops: StopRow[]): StopRow[] {
+  const seen = new Set<string>()
+  return stops.filter((stop) => {
+    if (seen.has(stop.name)) return false
+    seen.add(stop.name)
+    return true
+  })
 }
 
 function EtaHeadline({ eta }: { eta: EtaEstimate }) {
@@ -107,8 +121,13 @@ export function PassengerView({
   const [geoBusy, setGeoBusy] = useState(false)
   const [mapResults, setMapResults] = useState<PlaceSearchResult[]>([])
   const [mapSearch, setMapSearch] = useState<MapSearchState>('idle')
+  const [optionIndex, setOptionIndex] = useState(0)
   const mapAbortRef = useRef<AbortController | null>(null)
   const etaRef = useRef<HTMLDivElement | null>(null)
+  const [testRoutesOn] = useState(() =>
+    testRoutesEnabled(window.location.search, import.meta.env.VITE_RUTAS_PRUEBA)
+  )
+  const testRoutes = useTestRoutes(testRoutesOn)
 
   useEffect(() => () => mapAbortRef.current?.abort(), [])
 
@@ -141,10 +160,16 @@ export function PassengerView({
     return autoStop
   }, [stops, manualStopId, autoStop])
 
-  const filteredPlaces = useMemo(
-    () => filterPlaces(destinations, stops, searchQuery),
-    [destinations, stops, searchQuery]
+  const testStops = useMemo(
+    () => uniqueByName(testRoutes.flatMap((r) => r.stops)),
+    [testRoutes]
   )
+
+  const filteredPlaces = useMemo(() => {
+    const searchable =
+      testStops.length > 0 && searchQuery.trim() !== '' ? [...stops, ...testStops] : stops
+    return filterPlaces(destinations, searchable, searchQuery)
+  }, [destinations, stops, testStops, searchQuery])
 
   const trimmedQuery = searchQuery.trim()
   const canSearchMap = normalizeSearchText(searchQuery).length >= MIN_QUERY_LENGTH
@@ -206,6 +231,29 @@ export function PassengerView({
       lng: selectedPlace.lng,
     })
   }, [stops, activeStop, selectedPlace])
+
+  /** Con rutas de prueba se planifica sobre todas las rutas, no solo la de Supabase. */
+  const multiRoutePlan = useMemo(() => {
+    if (!testRoutesOn || !selectedPlace) return null
+    const origin = userPosition
+      ? { name: 'Tu ubicación', ...userPosition }
+      : activeStop
+        ? { name: activeStop.name, lat: activeStop.lat, lng: activeStop.lng }
+        : null
+    if (!origin) return null
+    const network: NetworkRoute[] = [
+      ...(route ? [{ route, stops }] : []),
+      ...testRoutes.map((r) => ({ route: r, stops: r.stops, test: true })),
+    ]
+    return planItineraries(network, origin, selectedPlace)
+  }, [testRoutesOn, selectedPlace, userPosition, activeStop, route, stops, testRoutes])
+
+  useEffect(() => {
+    setOptionIndex(0)
+  }, [multiRoutePlan])
+
+  const selectedItinerary =
+    multiRoutePlan?.options[optionIndex] ?? multiRoutePlan?.options[0] ?? null
 
   const walkToBoarding = useMemo(() => {
     if (!userPosition || !activeStop) return null
@@ -388,6 +436,7 @@ export function PassengerView({
         signalState={signal.state}
         boardingStop={activeStop}
         alightingStop={tripPlan?.valid ? tripPlan.alightingStop : null}
+        itinerary={testRoutesOn ? selectedItinerary : null}
         selectedDestination={selectedPlace}
         userPosition={userPosition}
         simulated={isSimulated}
@@ -443,7 +492,26 @@ export function PassengerView({
         </ul>
       )}
 
-      {tripPlan?.valid && (
+      {testRoutesOn && selectedPlace && !multiRoutePlan && (
+        <p className="muted small" role="status">
+          Usá tu ubicación o elegí una parada para planear el viaje.
+        </p>
+      )}
+
+      {multiRoutePlan && selectedPlace && (
+        <ItineraryCard
+          result={multiRoutePlan}
+          destinationName={selectedPlace.name}
+          selectedIndex={optionIndex}
+          onSelect={setOptionIndex}
+          liveRouteId={route?.id ?? null}
+          onShowArrival={() =>
+            etaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }
+        />
+      )}
+
+      {!testRoutesOn && tripPlan?.valid && (
         <div className="trip-card">
           <span className="trip-card__tag">RUTA DIRECTA</span>
           <h3 className="trip-card__title">
@@ -478,7 +546,7 @@ export function PassengerView({
         </div>
       )}
 
-      {tripPlan && !tripPlan.valid && (
+      {!testRoutesOn && tripPlan && !tripPlan.valid && (
         <div className="alert alert--warn" role="status">
           {tripPlan.walkMeters > MAX_WALK_METERS ? (
             <>

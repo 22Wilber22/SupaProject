@@ -840,6 +840,23 @@ input:focus-visible {
   border-radius: 8px;
 }
 
+.trip-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trip-card__tag--test {
+  background: var(--color-sim-bg);
+  color: var(--color-sim-text);
+}
+
+.trip-card__options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .trip-card__title {
   font-size: 1.3rem;
   font-weight: 700;
