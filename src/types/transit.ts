@@ -82,7 +82,8 @@ export interface FavoritaItem {
 }
 
 export interface PlaceSearchResult {
-  kind: 'destination' | 'stop'
+  /** 'place' = lugar encontrado en el mapa (OpenStreetMap), no viene de Supabase. */
+  kind: 'destination' | 'stop' | 'place'
   id: number
   name: string
   lat: number
