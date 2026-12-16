@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css'
 import busIconUrl from '../assets/bus-light.svg'
 import { theme } from '../lib/theme'
 import { slicePathBetween } from '../lib/transit'
+import { MIN_WALK_TO_MENTION_METERS, type Itinerary } from '../lib/tripPlanner'
 import type {
   RouteRow,
   SignalStatus,
@@ -29,6 +30,8 @@ interface TransitMapProps {
   selectedDestination?: MapPlaceMarker | null
   userPosition?: { lat: number; lng: number } | null
   simulated?: boolean
+  /** Viaje planificado con una o más rutas; reemplaza el tramo de una sola ruta. */
+  itinerary?: Itinerary | null
   /** Lista de paradas (usada por el minimapa de Inicio). */
   stops?: StopRow[]
   variant?: 'full' | 'mini'
@@ -50,6 +53,46 @@ const STOP_ICON = L.divIcon({
 
 const LABEL = { permanent: true, className: 'map-label' } as const
 
+/** Dibuja cada tramo del viaje y devuelve los puntos para encuadrar el mapa. */
+function drawItinerary(layer: L.LayerGroup, itinerary: Itinerary): L.LatLngExpression[] {
+  const focus: L.LatLngExpression[] = []
+  let busNumber = 0
+  let step = 0
+  for (const leg of itinerary.legs) {
+    if (leg.kind === 'walk') {
+      if (leg.meters >= MIN_WALK_TO_MENTION_METERS) {
+        dashedWalk([leg.from.lat, leg.from.lng], [leg.to.lat, leg.to.lng], '6 8').addTo(layer)
+      }
+      focus.push([leg.from.lat, leg.from.lng], [leg.to.lat, leg.to.lng])
+      continue
+    }
+    const line = slicePathBetween(leg.route.path, leg.board, leg.alight)
+    L.polyline(line, {
+      color: busNumber === 0 ? theme.primary : theme.routeAlt,
+      weight: 7,
+      opacity: 0.95,
+      lineCap: 'round',
+      lineJoin: 'round',
+    }).addTo(layer)
+    busNumber += 1
+    const marks: [typeof leg.board, string, L.Direction][] = [
+      [leg.board, `${(step += 1)} · Subí a la ${leg.route.name}`, 'bottom'],
+      [leg.alight, `${(step += 1)} · Bajá aquí`, 'top'],
+    ]
+    for (const [stop, label, direction] of marks) {
+      L.marker([stop.lat, stop.lng], { icon: STOP_ICON, zIndexOffset: 300 })
+        .addTo(layer)
+        .bindTooltip(makeTextEl(label, 'map-tooltip'), {
+          ...LABEL,
+          direction,
+          offset: [0, direction === 'top' ? -12 : 12],
+        })
+    }
+    focus.push(...line)
+  }
+  return focus
+}
+
 function dashedWalk(from: L.LatLngExpression, to: L.LatLngExpression, dash: string) {
   return L.polyline([from, to], {
     color: theme.routeAlt,
@@ -70,6 +113,7 @@ export function TransitMap({
   selectedDestination = null,
   userPosition = null,
   simulated = false,
+  itinerary = null,
   stops = [],
   variant = 'full',
 }: TransitMapProps) {
@@ -142,11 +186,13 @@ export function TransitMap({
 
     layer.clearLayers()
 
+    const plan = !isMini ? itinerary : null
     const hasTrip = Boolean(
-      !isMini && boardingStop && alightingStop && route && route.path.length > 1
+      !plan && !isMini && boardingStop && alightingStop && route && route.path.length > 1
     )
-    const routeLine =
-      hasTrip && route && boardingStop && alightingStop
+    const routeLine = plan
+      ? []
+      : hasTrip && route && boardingStop && alightingStop
         ? slicePathBetween(route.path, boardingStop, alightingStop)
         : (route?.path ?? [])
 
@@ -160,7 +206,7 @@ export function TransitMap({
       }).addTo(layer)
     }
 
-    const focus: L.LatLngExpression[] = []
+    const focus: L.LatLngExpression[] = plan ? drawItinerary(layer, plan) : []
 
     if (isMini) {
       for (const stop of stops) {
@@ -175,7 +221,7 @@ export function TransitMap({
       }
     }
 
-    if (!isMini && boardingStop) {
+    if (!isMini && !plan && boardingStop) {
       const label = hasTrip ? '1 · Subí aquí' : `Subí en ${boardingStop.name}`
       L.marker([boardingStop.lat, boardingStop.lng], { icon: STOP_ICON, zIndexOffset: 300 })
         .addTo(layer)
@@ -226,7 +272,7 @@ export function TransitMap({
 
     if (!isMini && userPosition) {
       const userLatLng: L.LatLngExpression = [userPosition.lat, userPosition.lng]
-      if (boardingStop) {
+      if (boardingStop && !plan) {
         dashedWalk(userLatLng, [boardingStop.lat, boardingStop.lng], '1 8').addTo(layer)
       }
       L.marker(userLatLng, {
@@ -250,13 +296,17 @@ export function TransitMap({
 
     const fitKey = isMini
       ? `mini:${route?.id ?? 'none'}:${stops.map((s) => s.id).join(',')}`
-      : hasTrip
+      : plan
+        ? `plan:${plan.legs
+            .map((leg) => (leg.kind === 'bus' ? `${leg.route.id}-${leg.board.id}-${leg.alight.id}` : 'w'))
+            .join(',')}:${userPosition ? 'u' : ''}`
+        : hasTrip
         ? `trip:${boardingStop?.id}:${alightingStop?.id}:${userPosition ? 'u' : ''}`
         : `route:${route?.id}:${userPosition ? 'u' : ''}`
     if (fittedKeyRef.current !== fitKey) {
       const bounds =
-        hasTrip || focus.length > 1
-          ? L.latLngBounds([...focus, ...(hasTrip ? [] : routeLine)])
+        plan || hasTrip || focus.length > 1
+          ? L.latLngBounds([...focus, ...(plan || hasTrip ? [] : routeLine)])
           : routeLine.length > 0
             ? L.latLngBounds(routeLine)
             : null
@@ -276,6 +326,7 @@ export function TransitMap({
     alightingStop,
     selectedDestination,
     userPosition,
+    itinerary,
     stops,
     isMini,
   ])
