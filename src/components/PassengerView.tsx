@@ -4,7 +4,6 @@ import {
   filterPlaces,
   getSignalStatus,
   haversineMeters,
-  MAX_WALK_METERS,
   normalizeSearchText,
   pickRelevantStop,
   planTripToDestination,
@@ -23,6 +22,7 @@ import type {
   PlaceSearchResult,
   RouteRow,
   StopRow,
+  TripPlan,
   VehicleRow,
   VehicleStatusRow,
 } from '../types/transit'
@@ -49,6 +49,12 @@ interface PassengerViewProps {
 }
 
 type MapSearchState = 'idle' | 'loading' | 'done' | 'error'
+
+const TRIP_FAILURE_TITLE: Record<NonNullable<TripPlan['failure']>, string> = {
+  far: 'Queda lejos de esta ruta',
+  walk: 'Llegás caminando',
+  direction: 'Sin combinación válida en este sentido',
+}
 
 const PLACE_TAG: Record<PlaceSearchResult['kind'], string> = {
   destination: 'Destino',
@@ -542,19 +548,8 @@ export function PassengerView({
 
       {!testRoutesOn && tripPlan && !tripPlan.valid && (
         <div className="alert alert--warn" role="status">
-          {tripPlan.walkMeters > MAX_WALK_METERS ? (
-            <>
-              <strong>Queda lejos de esta ruta</strong>
-              <p className="small">{tripPlan.reason}</p>
-            </>
-          ) : (
-            <>
-              <strong>Sin combinación válida en este sentido</strong>
-              <p className="small">
-                La parada de bajada tiene que venir después de tu parada de subida.
-              </p>
-            </>
-          )}
+          <strong>{TRIP_FAILURE_TITLE[tripPlan.failure ?? 'direction']}</strong>
+          <p className="small">{tripPlan.reason}</p>
         </div>
       )}
 

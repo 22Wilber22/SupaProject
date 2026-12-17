@@ -72,6 +72,8 @@ export interface TripPlan {
   walkMeters: number
   stopsCount: number
   reason: string
+  /** Por qué no hay viaje en bus: muy lejos, se llega caminando o el sentido no sirve. */
+  failure?: 'far' | 'walk' | 'direction'
 }
 
 export interface FavoritaItem {

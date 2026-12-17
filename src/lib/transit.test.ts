@@ -172,12 +172,30 @@ describe('planTripToDestination', () => {
     expect(plan.valid).toBe(false)
     expect(plan.alightingStop.seq).toBe(1)
     expect(plan.reason).toContain('Sin combinación válida en este sentido')
+    expect(plan.failure).toBe('direction')
   })
 
-  it('indica sin combinación válida si sube en Parada 1 hacia Destino 2', () => {
+  it('si el destino queda junto a la parada de subida, dice que se llega caminando', () => {
     const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], DEST_NEAR_STOP_1)
     expect(plan.valid).toBe(false)
-    expect(plan.reason).toContain('Sin combinación válida en este sentido')
+    expect(plan.failure).toBe('walk')
+    expect(plan.walkMeters).toBeLessThanOrEqual(MAX_WALK_METERS)
+    expect(plan.reason).toContain('caminando de Parada 1')
+    expect(plan.reason).not.toContain('Sin combinación válida')
+  })
+
+  it('si el destino queda detrás pero a pocos pasos de la parada de subida, también dice caminando', () => {
+    // A mitad de camino entre Parada 1 y Parada 2: la más cercana es la 1, pero subís en la 2.
+    const between: DestinationRow = {
+      id: -2,
+      name: 'Entre paradas',
+      lat: (DEMO_STOPS[0].lat + DEMO_STOPS[1].lat) / 2,
+      lng: (DEMO_STOPS[0].lng * 0.6 + DEMO_STOPS[1].lng * 0.4),
+    }
+    const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[1], between)
+    expect(plan.valid).toBe(false)
+    expect(plan.failure).toBe('walk')
+    expect(plan.reason).toContain('caminando de Parada 2')
   })
 
   it('rechaza un lugar a más de 800 m de la parada más cercana y dice cuánto queda', () => {

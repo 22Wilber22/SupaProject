@@ -276,10 +276,26 @@ export function planTripToDestination(
       walkMeters,
       stopsCount: 0,
       reason: `Este lugar queda lejos de la ruta (~${walkMeters} m caminando desde la parada más cercana).`,
+      failure: 'far',
     }
   }
 
   if (alightingStop.seq <= boardingStop.seq) {
+    const fromBoarding = Math.round(
+      haversineMeters(boardingStop.lat, boardingStop.lng, destination.lat, destination.lng)
+    )
+    if (fromBoarding <= MAX_WALK_METERS) {
+      return {
+        valid: false,
+        boardingStop,
+        alightingStop: boardingStop,
+        destination,
+        walkMeters: fromBoarding,
+        stopsCount: 0,
+        reason: `${destination.name} queda a ~${fromBoarding} m caminando de ${boardingStop.name}. No hace falta tomar el micro.`,
+        failure: 'walk',
+      }
+    }
     return {
       valid: false,
       boardingStop,
@@ -291,6 +307,7 @@ export function planTripToDestination(
         alightingStop.seq === boardingStop.seq
           ? 'Sin combinación válida en este sentido: ya estás en la parada más cercana al destino.'
           : 'Sin combinación válida en este sentido: la parada de bajada tiene que venir después de tu parada de subida.',
+      failure: 'direction',
     }
   }
 
