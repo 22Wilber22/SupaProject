@@ -7,6 +7,7 @@ import {
   formatRouteLabel,
   getSignalStatus,
   MAX_WALK_METERS,
+  sanitizeVehicleStatus,
   interpolatePointAtFraction,
   normalizeSearchText,
   pickRelevantStop,
@@ -292,5 +293,47 @@ describe('slicePathBetween', () => {
     expect(seg[0][1]).toBeCloseTo(-89.233, 3)
     expect(seg[seg.length - 1][1]).toBeCloseTo(-89.219, 3)
     expect(seg.length).toBe(3)
+  })
+})
+
+describe('sanitizeVehicleStatus', () => {
+  const good = {
+    vehicle_id: 1,
+    lat: 13.7,
+    lng: -89.22,
+    source: 'gps',
+    is_active: true,
+    updated_at: '2026-12-17T12:00:00Z',
+  }
+
+  it('deja pasar una fila válida tal cual', () => {
+    expect(sanitizeVehicleStatus(good)).toEqual(good)
+  })
+
+  it('descarta coordenadas fuera de rango, texto o NaN y deja el micro sin señal', () => {
+    for (const bad of [
+      { lat: 999, lng: -89.22 },
+      { lat: '13.7', lng: -89.22 },
+      { lat: Number.NaN, lng: -89.22 },
+      { lat: 13.7, lng: Number.POSITIVE_INFINITY },
+    ]) {
+      const row = sanitizeVehicleStatus({ ...good, ...bad })
+      expect(row?.lat).toBeNull()
+      expect(row?.lng).toBeNull()
+      expect(row?.is_active).toBe(false)
+    }
+  })
+
+  it('no confía en una fecha inválida ni en un origen desconocido', () => {
+    const row = sanitizeVehicleStatus({ ...good, updated_at: '<script>', source: 'otro' })
+    expect(row?.is_active).toBe(false)
+    expect(row?.source).toBe('gps')
+    expect(Number.isFinite(Date.parse(row?.updated_at ?? ''))).toBe(true)
+  })
+
+  it('rechaza algo que no es una fila', () => {
+    expect(sanitizeVehicleStatus(null)).toBeNull()
+    expect(sanitizeVehicleStatus('hola')).toBeNull()
+    expect(sanitizeVehicleStatus({ ...good, vehicle_id: '1' })).toBeNull()
   })
 })

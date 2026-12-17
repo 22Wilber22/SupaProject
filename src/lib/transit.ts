@@ -444,3 +444,31 @@ export const WALK_METERS_PER_MINUTE = 80
 export function walkMinutes(meters: number): number {
   return Math.max(1, Math.round(meters / WALK_METERS_PER_MINUTE))
 }
+
+function isCoordinate(value: unknown, limit: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit
+}
+
+/**
+ * Valida la posición del micro que llega de la base o de Realtime antes de usarla.
+ * Una fila rota (coordenadas fuera de rango, texto, fecha inválida) no debe romper
+ * el mapa ni el cálculo de llegada: se descarta la posición y el micro queda sin señal.
+ */
+export function sanitizeVehicleStatus(raw: unknown): VehicleStatusRow | null {
+  if (!raw || typeof raw !== 'object') return null
+  const row = raw as Record<string, unknown>
+  if (typeof row.vehicle_id !== 'number' || !Number.isInteger(row.vehicle_id)) return null
+
+  const hasPosition = isCoordinate(row.lat, 90) && isCoordinate(row.lng, 180)
+  const updatedAt = typeof row.updated_at === 'string' ? row.updated_at : ''
+  const validDate = updatedAt !== '' && Number.isFinite(Date.parse(updatedAt))
+
+  return {
+    vehicle_id: row.vehicle_id,
+    lat: hasPosition ? (row.lat as number) : null,
+    lng: hasPosition ? (row.lng as number) : null,
+    source: row.source === 'sim' ? 'sim' : 'gps',
+    is_active: row.is_active === true && hasPosition && validDate,
+    updated_at: validDate ? updatedAt : new Date(0).toISOString(),
+  }
+}
