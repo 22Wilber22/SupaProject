@@ -7,6 +7,7 @@ import {
   formatRouteLabel,
   getSignalStatus,
   MAX_WALK_METERS,
+  sanitizeVehicleStatus,
   interpolatePointAtFraction,
   normalizeSearchText,
   pickRelevantStop,
@@ -172,12 +173,30 @@ describe('planTripToDestination', () => {
     expect(plan.valid).toBe(false)
     expect(plan.alightingStop.seq).toBe(1)
     expect(plan.reason).toContain('Sin combinación válida en este sentido')
+    expect(plan.failure).toBe('direction')
   })
 
-  it('indica sin combinación válida si sube en Parada 1 hacia Destino 2', () => {
+  it('si el destino queda junto a la parada de subida, dice que se llega caminando', () => {
     const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[0], DEST_NEAR_STOP_1)
     expect(plan.valid).toBe(false)
-    expect(plan.reason).toContain('Sin combinación válida en este sentido')
+    expect(plan.failure).toBe('walk')
+    expect(plan.walkMeters).toBeLessThanOrEqual(MAX_WALK_METERS)
+    expect(plan.reason).toContain('caminando de Parada 1')
+    expect(plan.reason).not.toContain('Sin combinación válida')
+  })
+
+  it('si el destino queda detrás pero a pocos pasos de la parada de subida, también dice caminando', () => {
+    // A mitad de camino entre Parada 1 y Parada 2: la más cercana es la 1, pero subís en la 2.
+    const between: DestinationRow = {
+      id: -2,
+      name: 'Entre paradas',
+      lat: (DEMO_STOPS[0].lat + DEMO_STOPS[1].lat) / 2,
+      lng: (DEMO_STOPS[0].lng * 0.6 + DEMO_STOPS[1].lng * 0.4),
+    }
+    const plan = planTripToDestination(DEMO_STOPS, DEMO_STOPS[1], between)
+    expect(plan.valid).toBe(false)
+    expect(plan.failure).toBe('walk')
+    expect(plan.reason).toContain('caminando de Parada 2')
   })
 
   it('rechaza un lugar a más de 800 m de la parada más cercana y dice cuánto queda', () => {
@@ -274,5 +293,47 @@ describe('slicePathBetween', () => {
     expect(seg[0][1]).toBeCloseTo(-89.233, 3)
     expect(seg[seg.length - 1][1]).toBeCloseTo(-89.219, 3)
     expect(seg.length).toBe(3)
+  })
+})
+
+describe('sanitizeVehicleStatus', () => {
+  const good = {
+    vehicle_id: 1,
+    lat: 13.7,
+    lng: -89.22,
+    source: 'gps',
+    is_active: true,
+    updated_at: '2026-12-17T12:00:00Z',
+  }
+
+  it('deja pasar una fila válida tal cual', () => {
+    expect(sanitizeVehicleStatus(good)).toEqual(good)
+  })
+
+  it('descarta coordenadas fuera de rango, texto o NaN y deja el micro sin señal', () => {
+    for (const bad of [
+      { lat: 999, lng: -89.22 },
+      { lat: '13.7', lng: -89.22 },
+      { lat: Number.NaN, lng: -89.22 },
+      { lat: 13.7, lng: Number.POSITIVE_INFINITY },
+    ]) {
+      const row = sanitizeVehicleStatus({ ...good, ...bad })
+      expect(row?.lat).toBeNull()
+      expect(row?.lng).toBeNull()
+      expect(row?.is_active).toBe(false)
+    }
+  })
+
+  it('no confía en una fecha inválida ni en un origen desconocido', () => {
+    const row = sanitizeVehicleStatus({ ...good, updated_at: '<script>', source: 'otro' })
+    expect(row?.is_active).toBe(false)
+    expect(row?.source).toBe('gps')
+    expect(Number.isFinite(Date.parse(row?.updated_at ?? ''))).toBe(true)
+  })
+
+  it('rechaza algo que no es una fila', () => {
+    expect(sanitizeVehicleStatus(null)).toBeNull()
+    expect(sanitizeVehicleStatus('hola')).toBeNull()
+    expect(sanitizeVehicleStatus({ ...good, vehicle_id: '1' })).toBeNull()
   })
 })
