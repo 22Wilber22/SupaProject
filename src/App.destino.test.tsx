@@ -102,6 +102,8 @@ describe('destino del pasajero', () => {
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    // La app recuerda la pantalla en history.state: cada prueba arranca de cero.
+    window.history.replaceState(null, '', '/')
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
