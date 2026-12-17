@@ -8,16 +8,6 @@ import type { RouteRow, StopRow } from '../types/transit'
  * permiso de escribir lo decide la RLS de supabase/admin-panel.sql.
  */
 
-export type AdminCheck = 'admin' | 'not-admin' | 'missing-sql' | 'error'
-
-export async function checkIsAdmin(): Promise<AdminCheck> {
-  const { data, error } = await supabase.rpc('is_admin')
-  if (error) {
-    return error.code === 'PGRST202' || error.code === '42883' ? 'missing-sql' : 'error'
-  }
-  return data === true ? 'admin' : 'not-admin'
-}
-
 export async function loadRoutesAndStops(): Promise<
   { routes: RouteRow[]; stops: StopRow[] } | { error: string }
 > {

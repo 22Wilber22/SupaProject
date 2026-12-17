@@ -345,8 +345,3 @@ export function friendlyAdminError(error: { code?: string; message?: string } | 
       return 'No se pudo guardar. Probá de nuevo.'
   }
 }
-
-/** El panel se abre con `?admin=1`. Es solo la puerta de la vista: el permiso real lo da Supabase. */
-export function isAdminUrl(search: string): boolean {
-  return new URLSearchParams(search).get('admin') === '1'
-}

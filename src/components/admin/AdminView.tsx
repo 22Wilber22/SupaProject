@@ -1,32 +1,23 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabase'
-import { checkIsAdmin, loadRoutesAndStops, type AdminCheck } from '../../lib/adminApi'
+import { checkIsAdmin, type AdminCheck } from '../../lib/adminAccess'
+import { loadRoutesAndStops } from '../../lib/adminApi'
 import { draftFromRoute, emptyDraft, type RouteDraft } from '../../lib/adminRoutes'
 import type { RouteRow, StopRow } from '../../types/transit'
 import { AdminRouteEditor } from './AdminRouteEditor'
 
 type Selection = { kind: 'route'; id: number } | { kind: 'new' } | null
 
-function friendlyLoginError(message: string): string {
-  if (/invalid login credentials/i.test(message)) return 'Correo o contraseña incorrectos.'
-  if (/fetch|network/i.test(message)) return 'Sin conexión. Probá de nuevo.'
-  return 'No se pudo iniciar sesión. Probá de nuevo.'
-}
-
 /**
- * Panel admin (`?admin=1`). Abrir la URL no da permisos: la cuenta tiene que
- * estar en public.admins y la RLS de Supabase decide qué se puede escribir.
+ * Panel admin. La app solo lo ofrece después de que Supabase confirma que la
+ * sesión es admin (useIsAdmin). Aquí se vuelve a confirmar, y la RLS de
+ * Supabase decide qué se puede escribir.
  */
-export function AdminView() {
+export function AdminView({ onExit }: { onExit: () => void }) {
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [check, setCheck] = useState<AdminCheck | 'checking'>('checking')
-
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [loginBusy, setLoginBusy] = useState(false)
-  const [loginError, setLoginError] = useState<string | null>(null)
 
   const [routes, setRoutes] = useState<RouteRow[]>([])
   const [stops, setStops] = useState<StopRow[]>([])
@@ -117,71 +108,24 @@ export function AdminView() {
     setSelection(next)
   }
 
-  async function handleLogin(e: FormEvent) {
-    e.preventDefault()
-    setLoginBusy(true)
-    setLoginError(null)
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    setLoginBusy(false)
-    setPassword('')
-    if (error) setLoginError(friendlyLoginError(error.message))
-  }
-
   async function handleSignOut() {
     await supabase.auth.signOut()
-    setSelection(null)
-    setDirty(false)
-    setRoutes([])
-    setStops([])
+    onExit()
   }
 
   if (authLoading) {
     return (
-      <AdminShell>
+      <AdminShell onExit={onExit}>
         <p className="muted" role="status">Verificando sesión...</p>
       </AdminShell>
     )
   }
 
+  // Sin sesión no se muestra nada del panel.
   if (!session) {
     return (
-      <AdminShell>
-        <section className="card stack admin-login">
-          <h2 className="page-title">Panel admin</h2>
-          <p className="muted">Ingresá con tu cuenta de administrador.</p>
-          <form className="login__form" onSubmit={(e) => void handleLogin(e)}>
-            <label className="field">
-              Correo
-              <input
-                type="email"
-                autoComplete="username"
-                required
-                maxLength={254}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              Contraseña
-              <input
-                type="password"
-                autoComplete="current-password"
-                required
-                maxLength={200}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-            {loginError && (
-              <p className="alert alert--error" role="alert">
-                {loginError}
-              </p>
-            )}
-            <button type="submit" className="btn btn--primary" disabled={loginBusy}>
-              {loginBusy ? 'Ingresando...' : 'Ingresar'}
-            </button>
-          </form>
-        </section>
+      <AdminShell onExit={onExit}>
+        <p className="muted" role="status">Tu sesión se cerró.</p>
       </AdminShell>
     )
   }
@@ -190,13 +134,11 @@ export function AdminView() {
     const message =
       check === 'checking'
         ? 'Revisando permisos...'
-        : check === 'not-admin'
-          ? 'Esta cuenta no es administradora. Pedile al dueño del proyecto que te agregue.'
-          : check === 'missing-sql'
-            ? 'Falta aplicar supabase/admin-panel.sql en Supabase.'
-            : 'No pudimos revisar tus permisos. Probá de nuevo.'
+        : check === 'error'
+          ? 'No pudimos revisar tus permisos. Probá de nuevo.'
+          : 'Esta cuenta no tiene acceso.'
     return (
-      <AdminShell onSignOut={() => void handleSignOut()}>
+      <AdminShell onExit={onExit}>
         <section className="card stack">
           <p className={check === 'checking' ? 'muted' : 'alert alert--error'} role="status">
             {message}
@@ -207,7 +149,7 @@ export function AdminView() {
   }
 
   return (
-    <AdminShell onSignOut={() => void handleSignOut()}>
+    <AdminShell onExit={onExit} onSignOut={() => void handleSignOut()}>
       <div className="admin-layout">
         <aside className="admin-sidebar stack" aria-label="Rutas">
           <div className="row-between">
@@ -309,9 +251,11 @@ export function AdminView() {
 
 function AdminShell({
   children,
+  onExit,
   onSignOut,
 }: {
   children: ReactNode
+  onExit: () => void
   onSignOut?: () => void
 }) {
   return (
@@ -325,11 +269,16 @@ function AdminShell({
               <p className="subtitle">PANEL ADMIN</p>
             </div>
           </div>
-          {onSignOut && (
-            <button type="button" className="back-link" onClick={onSignOut}>
-              Cerrar sesión
+          <div className="header-actions">
+            <button type="button" className="back-link" onClick={onExit}>
+              <span aria-hidden="true">‹</span> Volver a la app
             </button>
-          )}
+            {onSignOut && (
+              <button type="button" className="back-link" onClick={onSignOut}>
+                Cerrar sesión
+              </button>
+            )}
+          </div>
         </header>
         <main className="app-main">{children}</main>
       </div>

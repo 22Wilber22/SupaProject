@@ -1,16 +1,19 @@
-import { Suspense, lazy, useCallback, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { HomeSummaryView } from './components/HomeSummaryView'
 import { PassengerView } from './components/PassengerView'
 import { ConnectionNotice } from './components/ConnectionNotice'
 import { ProfileView } from './components/ProfileView'
 
 const DriverView = lazy(() => import('./components/DriverView'))
+// El panel admin va en su propio archivo y solo se pide si Supabase dice que la sesión es admin.
+const AdminView = lazy(() => import('./components/admin/AdminView'))
 import { useFavoritas } from './hooks/useFavoritas'
+import { useIsAdmin } from './hooks/useIsAdmin'
 import { useTransitData } from './hooks/useTransitData'
 import { theme } from './lib/theme'
 import type { PlaceSearchResult, StopRow } from './types/transit'
 
-type AppMode = 'home' | 'passenger' | 'driver'
+type AppMode = 'home' | 'passenger' | 'driver' | 'admin'
 type PassengerTab = 'inicio' | 'mapa' | 'perfil'
 
 export function App() {
@@ -39,6 +42,12 @@ export function App() {
   } = useTransitData()
 
   const { favoritas, add, remove, isFav, registrarUso, clear } = useFavoritas()
+  const isAdmin = useIsAdmin()
+
+  // Si la sesión deja de ser admin (p. ej. cerró sesión), se sale del panel.
+  useEffect(() => {
+    if (mode === 'admin' && !isAdmin) setMode('home')
+  }, [mode, isAdmin])
 
   const isDriverMode = mode === 'driver'
 
@@ -80,6 +89,14 @@ export function App() {
     [isFav, remove, add]
   )
 
+  if (mode === 'admin' && isAdmin) {
+    return (
+      <Suspense fallback={<p className="muted" role="status">Cargando panel...</p>}>
+        <AdminView onExit={() => setMode('home')} />
+      </Suspense>
+    )
+  }
+
   return (
     <div className={`app-viewport ${isDriverMode ? 'app-viewport--dark' : ''}`}>
       <div className={`app-shell ${mode === 'passenger' ? 'app-shell--with-nav' : ''}`}>
@@ -92,16 +109,27 @@ export function App() {
             </div>
           </div>
 
-          {mode !== 'home' && (
-            <button
-              type="button"
-              className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
-              aria-label="Volver a elegir rol"
-              onClick={() => setMode('home')}
-            >
-              <span aria-hidden="true">‹</span> Roles
-            </button>
-          )}
+          <div className="header-actions">
+            {isAdmin && (
+              <button
+                type="button"
+                className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
+                onClick={() => setMode('admin')}
+              >
+                Panel admin
+              </button>
+            )}
+            {mode !== 'home' && (
+              <button
+                type="button"
+                className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
+                aria-label="Volver a elegir rol"
+                onClick={() => setMode('home')}
+              >
+                <span aria-hidden="true">‹</span> Roles
+              </button>
+            )}
+          </div>
         </header>
 
         <main className="app-main">

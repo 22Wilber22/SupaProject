@@ -147,6 +147,12 @@ dd {
   color: var(--color-accent);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .home-screen {
   flex: 1;
   display: flex;
@@ -1254,7 +1260,7 @@ input:focus-visible {
   font-weight: 600;
 }
 
-/* ---------- Panel admin (?admin=1) ---------- */
+/* ---------- Panel admin (solo cuentas admin) ---------- */
 
 .admin-shell {
   max-width: 1180px;

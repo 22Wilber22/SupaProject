@@ -6,7 +6,6 @@ import {
   draftFromRoute,
   emptyDraft,
   friendlyAdminError,
-  isAdminUrl,
   isDraftDirty,
   isPointInBounds,
   movePathPoint,
@@ -31,16 +30,6 @@ const PATH: [number, number][] = [
 function draftWithPath(): RouteDraft {
   return { ...emptyDraft(), name: 'Ruta 1', direction: 'Ida', path: PATH.slice() }
 }
-
-describe('isAdminUrl', () => {
-  it('solo con ?admin=1', () => {
-    expect(isAdminUrl('?admin=1')).toBe(true)
-    expect(isAdminUrl('?rutas=prueba&admin=1')).toBe(true)
-    expect(isAdminUrl('')).toBe(false)
-    expect(isAdminUrl('?admin=true')).toBe(false)
-    expect(isAdminUrl('?admin=1%27%20or%201=1')).toBe(false)
-  })
-})
 
 describe('isPointInBounds', () => {
   it('acepta San Salvador y rechaza fuera del país o valores raros', () => {

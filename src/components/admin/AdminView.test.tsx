@@ -74,7 +74,7 @@ afterEach(() => {
 
 async function render() {
   await act(async () => {
-    root.render(<AdminView />)
+    root.render(<AdminView onExit={() => {}} />)
   })
   // Deja terminar el chequeo de admin, la carga de datos y el editor diferido.
   for (let i = 0; i < 5; i += 1) await act(async () => {})
@@ -101,25 +101,28 @@ async function type(input: HTMLInputElement, value: string) {
   })
 }
 
-it('sin sesión pide iniciar sesión y no muestra rutas', async () => {
+it('sin sesión no muestra nada del panel ni consulta a Supabase', async () => {
   mock.session = null
   await render()
-  expect(container.textContent).toContain('Ingresá con tu cuenta de administrador')
+  expect(container.textContent).toContain('Tu sesión se cerró')
   expect(container.textContent).not.toContain('Ruta 102')
+  expect(container.querySelector('input')).toBeNull()
   expect(mock.rpc).not.toHaveBeenCalled()
 })
 
-it('una cuenta que no es admin no ve el panel aunque abra ?admin=1', async () => {
+it('vuelve a preguntar a Supabase: si la cuenta no es admin, no muestra rutas', async () => {
   mock.rpc.mockResolvedValue({ data: false, error: null })
   await render()
-  expect(container.textContent).toContain('Esta cuenta no es administradora')
+  expect(mock.rpc).toHaveBeenCalledWith('is_admin')
+  expect(container.textContent).toContain('Esta cuenta no tiene acceso.')
   expect(container.textContent).not.toContain('Ruta 102')
 })
 
-it('avisa si falta aplicar el SQL', async () => {
+it('si falta el SQL tampoco muestra el panel', async () => {
   mock.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'x' } })
   await render()
-  expect(container.textContent).toContain('Falta aplicar supabase/admin-panel.sql')
+  expect(container.textContent).toContain('Esta cuenta no tiene acceso.')
+  expect(container.textContent).not.toContain('Ruta 102')
 })
 
 it('muestra nombres con HTML como texto, sin ejecutarlo', async () => {
