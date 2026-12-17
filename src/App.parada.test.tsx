@@ -35,6 +35,8 @@ const DESTINATIONS: DestinationRow[] = [
   { id: 1, name: 'Destino 1 cerca Parada 6', lat: 13.6987, lng: -89.2054 },
 ]
 
+const bus = vi.hoisted(() => ({ status: null as null | Record<string, unknown> }))
+
 vi.mock('./components/LazyTransitMap', () => ({
   LazyTransitMap: () => <div data-testid="map" />,
 }))
@@ -50,7 +52,7 @@ vi.mock('./hooks/useTransitData', () => ({
     destinations: DESTINATIONS,
     vehicles: [{ id: 1, route_id: 1, public_label: 'Micro 1' }],
     vehicle: { id: 1, route_id: 1, public_label: 'Micro 1' },
-    vehicleStatus: null,
+    vehicleStatus: bus.status,
     nowMs: Date.parse('2026-12-15T12:00:00Z'),
     reload: () => {},
     applyLocalStatus: () => {},
@@ -95,6 +97,7 @@ describe('parada del pasajero', () => {
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    bus.status = null
     window.history.replaceState(null, '', '/')
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -134,5 +137,60 @@ describe('parada del pasajero', () => {
     clickButton(container, 'Mapa')
     expect(activeStopName(container)).toBe('Parada 3')
     expect(stopMode(container)).toContain('Parada elegida por vos')
+  })
+})
+
+function busAt(lat: number, lng: number) {
+  return {
+    vehicle_id: 1,
+    lat,
+    lng,
+    source: 'gps',
+    is_active: true,
+    updated_at: '2026-12-15T12:00:00Z',
+  }
+}
+
+describe('«Usar mi ubicación»', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    window.history.replaceState(null, '', '/')
+    // El micro está en Parada 1 y el pasajero junto a Parada 3.
+    bus.status = busAt(13.701, -89.24)
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (ok: (pos: unknown) => void) =>
+          ok({ coords: { latitude: 13.7001, longitude: -89.2262 } }),
+      },
+    })
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    bus.status = null
+  })
+
+  it('no deja la parada fija: sigue la más cercana mientras el micro avanza', () => {
+    act(() => root.render(<App />))
+    clickButton(container, /Soy pasajero/)
+    clickButton(container, 'Mapa')
+    clickButton(container, /Usar mi ubicación/)
+
+    expect(activeStopName(container)).toBe('Parada 3')
+    expect(stopMode(container)).toContain('Tu parada más cercana')
+    expect(container.textContent).not.toContain('Volver a automática')
+
+    // El micro ya pasó Parada 3: la app propone la siguiente que todavía le sirve.
+    bus.status = busAt(13.6995, -89.219)
+    act(() => root.render(<App />))
+    expect(activeStopName(container)).toBe('Parada 4')
   })
 })

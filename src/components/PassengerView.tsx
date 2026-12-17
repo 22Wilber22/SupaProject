@@ -279,11 +279,9 @@ export function PassengerView({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGeoBusy(false)
+        // Sin parada fija: la más cercana a vos se recalcula mientras el micro avanza.
         onResetStop()
-        const nextPos = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-        setUserPosition(nextPos)
-        const chosen = pickRelevantStop(route?.path ?? [], stops, busPosition, nextPos)
-        if (chosen) onSelectStop(chosen)
+        setUserPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude })
       },
       (err) => {
         setGeoBusy(false)
