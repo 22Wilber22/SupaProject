@@ -76,6 +76,12 @@ Definidas en [`.env.example`](.env.example):
 - **Favoritas locales:** `useFavoritas` guarda en `localStorage` bajo la clave `cf_favoritas` (`{ stop_id, route_id, added_at, uses }`).
 - **Cálculo de llegada y caducidad (`src/lib/transit.ts`):** proyección sobre `routes.path` + Haversine. Si `is_active = false` o pasan más de **35 s** (`30 s` + `5 s` de margen) desde `updated_at`, la UI muestra **`Sin estimación`**.
 
+### Panel admin (`?admin=1`)
+- **Para qué:** crear y editar rutas (nombre, sentido, trazado) y sus paradas sobre un mapa.
+- **SQL:** [`supabase/admin-panel.sql`](supabase/admin-panel.sql) agrega `admins`, `is_admin()`, la RLS de escritura y las funciones `admin_guardar_ruta` / `admin_borrar_ruta`. Se aplica a mano en el SQL Editor, después de `schema.sql`. [`supabase/admin-panel-verify.sql`](supabase/admin-panel-verify.sql) lo prueba con rollback.
+- **Dar de alta un admin:** crear el usuario en Authentication > Users y luego `insert into public.admins (user_id) values ('<UUID>');`.
+- **Seguridad:** abrir `?admin=1` no da permisos. Solo una cuenta en `admins` puede escribir (lo decide la RLS en Supabase, no el navegador). Los datos viajan como parámetros a funciones SQL sin SQL dinámico; el servidor valida nombres (1 a 80 letras), coordenadas dentro de El Salvador y topes de tamaño. Los nombres se pintan como texto, nunca como HTML.
+
 ---
 
 ## Prueba paso a paso con dos dispositivos
