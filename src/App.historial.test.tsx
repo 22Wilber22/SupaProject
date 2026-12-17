@@ -132,6 +132,28 @@ describe('botón atrás del navegador', () => {
     expect(window.history.length).toBe(before)
   })
 
+  it('al recargar conserva la parada elegida y el destino', () => {
+    act(() => root.render(<App />))
+    clickButton(container, /Soy pasajero/)
+    clickButton(container, 'Mapa')
+    clickButton(container, 'Lista de paradas')
+    clickButton(container, /^2\s*Parada 2$/)
+    clickButton(container, /¿A dónde vas\?/)
+    const option = Array.from(container.querySelectorAll('[role="option"]')).find((el) =>
+      el.textContent?.includes('Destino 1 cerca Parada 6')
+    ) as HTMLButtonElement | undefined
+    act(() => option?.click())
+    expect(container.textContent).toContain('Bajá en Parada 6')
+    act(() => root.unmount())
+
+    root = createRoot(container)
+    act(() => root.render(<App />))
+    expect(currentHeading(container)).toBe('Mapa')
+    expect(container.querySelector('.eta-card__stop')?.textContent).toBe('Parada 2')
+    expect(container.textContent).toContain('Destino 1 cerca Parada 6')
+    expect(container.textContent).toContain('Bajá en Parada 6')
+  })
+
   it('al recargar se queda en la pantalla en la que estaba', () => {
     act(() => root.render(<App />))
     clickButton(container, /Soy pasajero/)

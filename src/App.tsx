@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { HomeSummaryView } from './components/HomeSummaryView'
 import { PassengerView } from './components/PassengerView'
 import { ConnectionNotice } from './components/ConnectionNotice'
@@ -8,18 +8,28 @@ const DriverView = lazy(() => import('./components/DriverView'))
 import { useFavoritas } from './hooks/useFavoritas'
 import { useScreenHistory } from './hooks/useScreenHistory'
 import { useTransitData } from './hooks/useTransitData'
-import { HOME_SCREEN, type PassengerTab } from './lib/screenHistory'
+import { HOME_SCREEN, readTrip, withAppState, type PassengerTab } from './lib/screenHistory'
 import { theme } from './lib/theme'
 import type { PlaceSearchResult, StopRow } from './types/transit'
 
 export function App() {
   const { screen, goTo } = useScreenHistory()
   const { mode, tab: passengerTab } = screen
-  const [selectedStopId, setSelectedStopId] = useState<number | null>(null)
+  // Parada y destino arrancan desde esta pestaña, para que recargar no los borre.
+  const [selectedStopId, setSelectedStopId] = useState<number | null>(
+    () => readTrip(window.history.state).stopId
+  )
   const [placeChoice, setPlaceChoice] = useState<{
     routeId: number
     place: PlaceSearchResult
-  } | null>(null)
+  } | null>(() => readTrip(window.history.state).place)
+
+  useEffect(() => {
+    window.history.replaceState(
+      withAppState(window.history.state, { stopId: selectedStopId, place: placeChoice }),
+      ''
+    )
+  }, [screen, selectedStopId, placeChoice])
 
   const {
     loading,
