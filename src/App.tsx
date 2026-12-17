@@ -65,6 +65,8 @@ export function App() {
     [goTo]
   )
 
+  const handleResetStop = useCallback(() => setSelectedStopId(null), [])
+
   const handleOpenFavorite = useCallback(
     (stop: StopRow) => {
       handleSelectStop(stop)
@@ -226,6 +228,7 @@ export function App() {
               nowMs={nowMs}
               selectedStopId={selectedStopId}
               onSelectStop={handleSelectStop}
+              onResetStop={handleResetStop}
               isFav={isFav}
               onToggleFav={handleToggleFav}
               selectedPlace={selectedPlace}

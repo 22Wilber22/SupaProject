@@ -39,6 +39,8 @@ interface PassengerViewProps {
   nowMs: number
   selectedStopId: number | null
   onSelectStop: (stop: StopRow) => void
+  /** Vuelve a la parada automática; vive en App para no perderse al cambiar de pestaña. */
+  onResetStop: () => void
   isFav: (stopId: number, routeId: number) => boolean
   onToggleFav: (stop: StopRow) => void
   /** Destino elegido; vive en App para no perderse al cambiar de pestaña. */
@@ -107,12 +109,13 @@ export function PassengerView({
   nowMs,
   selectedStopId,
   onSelectStop,
+  onResetStop,
   isFav,
   onToggleFav,
   selectedPlace,
   onSelectPlace,
 }: PassengerViewProps) {
-  const [manualStopId, setManualStopId] = useState<number | null>(selectedStopId)
+  const manualStopId = selectedStopId
   const [userPosition, setUserPosition] = useState<LatLng | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [destOpen, setDestOpen] = useState(false)
@@ -130,12 +133,6 @@ export function PassengerView({
   const testRoutes = useTestRoutes(testRoutesOn)
 
   useEffect(() => () => mapAbortRef.current?.abort(), [])
-
-  useEffect(() => {
-    if (selectedStopId != null) {
-      setManualStopId(selectedStopId)
-    }
-  }, [selectedStopId])
 
   const signal = useMemo(
     () => getSignalStatus(vehicleStatus, nowMs),
@@ -282,7 +279,7 @@ export function PassengerView({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGeoBusy(false)
-        setManualStopId(null)
+        onResetStop()
         const nextPos = { lat: pos.coords.latitude, lng: pos.coords.longitude }
         setUserPosition(nextPos)
         const chosen = pickRelevantStop(route?.path ?? [], stops, busPosition, nextPos)
@@ -297,7 +294,6 @@ export function PassengerView({
   }
 
   const pickStopFromList = (stop: StopRow) => {
-    setManualStopId(stop.id)
     onSelectStop(stop)
     setListOpen(false)
   }
@@ -467,7 +463,7 @@ export function PassengerView({
           Lista de paradas
         </button>
         {manualStopId != null && (
-          <button type="button" className="link-btn" onClick={() => setManualStopId(null)}>
+          <button type="button" className="link-btn" onClick={onResetStop}>
             Volver a automática
           </button>
         )}
