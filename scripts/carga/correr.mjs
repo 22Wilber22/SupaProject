@@ -11,6 +11,8 @@
 //                               mismo: todos siguen el mismo bus (como hoy, que todos ven el Micro 1)
 //   CARGA_RECARGA_SEG=0         si > 0, cada pasajero recarga rutas/paradas cada tantos segundos
 //   CARGA_LOGIN_PARALELO=20     inicios de sesión de motorista a la vez
+//   CARGA_AVISO=broadcast       broadcast: como la app hoy (REST al canal privado del bus; la tabla cada 6 s)
+//                               postgres: como antes (update cada vez y pasajeros con postgres_changes)
 //   CARGA_SALIDA=ruta.json      dónde guardar el reporte (por defecto scripts/carga/resultados/)
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -31,6 +33,7 @@ import {
   puntoEnFraccion,
   vehiculoId,
 } from './comun.mjs'
+import { LIVE_EVENT, PERSIST_INTERVAL_MS, liveTopic, publicarRest } from './aviso.mjs'
 
 const destino = leerDestino()
 const cfg = {
@@ -42,7 +45,10 @@ const cfg = {
   recargaSeg: leerEntero('CARGA_RECARGA_SEG', 0),
   loginParalelo: leerEntero('CARGA_LOGIN_PARALELO', 20, { min: 1, max: 500 }),
   modo: process.env.CARGA_MODO ?? 'repartido',
+  aviso: process.env.CARGA_AVISO ?? 'broadcast',
 }
+if (!['broadcast', 'postgres'].includes(cfg.aviso)) fallar('CARGA_AVISO debe ser "broadcast" o "postgres".')
+const conBroadcast = cfg.aviso === 'broadcast'
 if (!['repartido', 'mismo'].includes(cfg.modo)) fallar('CARGA_MODO debe ser "repartido" o "mismo".')
 const password = process.env.CARGA_PASSWORD
 if (cfg.buses > 0 && !password) fallar('Falta CARGA_PASSWORD (la misma que usaste en preparar.mjs).')
@@ -50,7 +56,8 @@ if (cfg.buses > 0 && !password) fallar('Falta CARGA_PASSWORD (la misma que usast
 const m = {
   login: new Medida('login motorista'),
   perfil: new Medida('perfil motorista (drivers)'),
-  gps: new Medida('envío GPS (update vehicle_status)'),
+  gps: new Medida(conBroadcast ? 'envío GPS en vivo (broadcast REST)' : 'envío GPS (update vehicle_status)'),
+  guardado: new Medida('guardado en vehicle_status'),
   cargaInicial: new Medida('carga inicial pasajero (5 consultas)'),
   consulta: {
     routes: new Medida('select routes'),
@@ -63,7 +70,7 @@ const m = {
   entrega: new Medida('GPS enviado → pasajero lo recibe'),
 }
 const errores = new Errores()
-const cont = { gpsOk: 0, eventos: 0, esperados: 0, suscritos: 0, busesActivos: 0, suscFallidas: 0 }
+const cont = { gpsOk: 0, guardados: 0, eventos: 0, esperados: 0, suscritos: 0, busesActivos: 0, suscFallidas: 0 }
 const ultimoEnvio = new Map() // vehicle_id -> ms de inicio del último envío
 const suscritosPorBus = new Map() // vehicle_id -> pasajeros escuchándolo
 const clientes = []
@@ -105,10 +112,63 @@ async function iniciarBus(n, trazado) {
     errores.agregar('perfil', perfil.error?.message ?? 'sin fila en drivers')
     return null
   }
-  return { cliente, vehicleId: perfil.data.vehicle_id, fraccion: Math.random(), trazado }
+  // Con Broadcast el bus publica por REST (como publishLivePosition): no abre websocket.
+  return {
+    cliente,
+    token: login.data.session.access_token,
+    vehicleId: perfil.data.vehicle_id,
+    fraccion: Math.random(),
+    trazado,
+    guardadoMs: 0,
+  }
 }
 
-async function enviarGps(bus, patch) {
+async function guardar(bus, patch) {
+  const inicio = performance.now()
+  const { error } = await bus.cliente
+    .from('vehicle_status')
+    .update(patch)
+    .eq('vehicle_id', bus.vehicleId)
+    .select('vehicle_id, lat, lng, source, is_active, updated_at')
+    .single()
+  m.guardado.agregar(performance.now() - inicio)
+  if (error) {
+    errores.agregar('guardado', error.message)
+    return false
+  }
+  cont.guardados++
+  return true
+}
+
+// Como DriverView.sendUpdate con Broadcast: siempre en vivo, y a la tabla cada PERSIST_INTERVAL_MS
+// o al arrancar/detener.
+async function enviarBroadcast(bus, patch, posicion) {
+  const ahora = Date.now()
+  const persistir = !patch.is_active || bus.guardadoMs === 0 || ahora - bus.guardadoMs >= PERSIST_INTERVAL_MS
+  const inicio = performance.now()
+  ultimoEnvio.set(bus.vehicleId, inicio)
+  const [envio, guardado] = await Promise.all([
+    publicarRest({
+      url: destino.url,
+      anon: destino.anon,
+      token: bus.token,
+      vehicleId: bus.vehicleId,
+      payload: { vehicle_id: bus.vehicleId, ...posicion },
+    }),
+    persistir ? guardar(bus, patch) : Promise.resolve(false),
+  ])
+  m.gps.agregar(performance.now() - inicio)
+  if (guardado) bus.guardadoMs = ahora
+  if (envio !== 202) {
+    errores.agregar('gps en vivo', `HTTP ${envio}`)
+    return
+  }
+  cont.gpsOk++
+  cont.esperados += suscritosPorBus.get(bus.vehicleId) ?? 0
+}
+
+async function enviarGps(bus, patch, posicion) {
+  if (conBroadcast) return enviarBroadcast(bus, patch, posicion)
   const inicio = performance.now()
   ultimoEnvio.set(bus.vehicleId, inicio)
   const { error } = await bus.cliente
@@ -134,15 +194,12 @@ async function correrBus(bus) {
     const proximo = performance.now() + cfg.intervaloMs
     bus.fraccion = (bus.fraccion + 0.01) % 1
     const p = puntoEnFraccion(bus.trazado, bus.fraccion)
-    await enviarGps(bus, {
-      lat: Number(p.lat.toFixed(6)),
-      lng: Number(p.lng.toFixed(6)),
-      source: 'sim',
-      is_active: true,
-    })
+    const patch = { lat: Number(p.lat.toFixed(6)), lng: Number(p.lng.toFixed(6)), source: 'sim', is_active: true }
+    bus.ultimo = patch
+    await enviarGps(bus, patch, patch)
     await esperar(Math.max(0, proximo - performance.now()))
   }
-  await enviarGps(bus, { is_active: false, source: 'sim' })
+  await enviarGps(bus, { is_active: false, source: 'sim' }, { lat: null, lng: null, ...bus.ultimo, is_active: false })
   cont.busesActivos--
 }
 
@@ -190,17 +247,23 @@ async function iniciarPasajero() {
       errores.agregar('realtime', 'no se suscribió en 20 s')
       resolver()
     }, 20_000)
-    cliente
-      .channel(`vehicle-status-${vehicleId}`)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'vehicle_status', filter: `vehicle_id=eq.${vehicleId}` },
-        () => {
-          cont.eventos++
-          const enviado = ultimoEnvio.get(vehicleId)
-          if (enviado !== undefined) m.entrega.agregar(performance.now() - enviado)
-        }
-      )
+    const alRecibir = () => {
+      cont.eventos++
+      const enviado = ultimoEnvio.get(vehicleId)
+      if (enviado !== undefined) m.entrega.agregar(performance.now() - enviado)
+    }
+    // Igual que useTransitData: canal privado del bus (Broadcast) o postgres_changes (modo viejo).
+    const canal = conBroadcast
+      ? cliente.channel(liveTopic(vehicleId), { config: { private: true } }).on('broadcast', { event: LIVE_EVENT }, alRecibir)
+      : cliente
+          .channel(`vehicle-status-${vehicleId}`)
+          .on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'public', table: 'vehicle_status', filter: `vehicle_id=eq.${vehicleId}` },
+            alRecibir
+          )
+    const listoAuth = (conBroadcast ? cliente.realtime.setAuth() : Promise.resolve()).catch(() => {})
+    listoAuth.then(() => canal
       .subscribe((estado, err) => {
         if (estado === 'SUBSCRIBED' && !listo) {
           listo = true
@@ -218,7 +281,7 @@ async function iniciarPasajero() {
             resolver()
           }
         }
-      })
+      }))
   })
 
   if (cfg.recargaSeg > 0) {
@@ -251,7 +314,7 @@ function progreso(inicio) {
 async function main() {
   console.log(
     `Prueba de carga contra ${destino.url}${destino.remoto ? ' (REMOTO)' : ''}\n` +
-      `buses=${cfg.buses} pasajeros=${cfg.pasajeros} modo=${cfg.modo} intervalo=${cfg.intervaloMs}ms ` +
+      `aviso=${cfg.aviso} buses=${cfg.buses} pasajeros=${cfg.pasajeros} modo=${cfg.modo} intervalo=${cfg.intervaloMs}ms ` +
       `rampa=${cfg.rampaSeg}s duración=${cfg.duracionSeg}s`
   )
   const trazado = await cargarTrazado()
@@ -296,13 +359,15 @@ async function main() {
   const entregaRampa = m.entrega.resumen()
   m.gps = new Medida(m.gps.nombre)
   m.entrega = new Medida(m.entrega.nombre)
-  const base = { gpsOk: cont.gpsOk, eventos: cont.eventos, esperados: cont.esperados }
+  const base = { gpsOk: cont.gpsOk, guardados: cont.guardados, eventos: cont.eventos, esperados: cont.esperados }
+  m.guardado = new Medida(m.guardado.nombre)
 
   const finPleno = performance.now() + cfg.duracionSeg * 1000
   while (!detener && performance.now() < finPleno) await esperar(250)
   const segPleno = (performance.now() - tPleno) / 1000
   const pleno = {
     gpsOk: cont.gpsOk - base.gpsOk,
+    guardados: cont.guardados - base.guardados,
     eventos: cont.eventos - base.eventos,
     esperados: cont.esperados - base.esperados,
   }
@@ -323,6 +388,7 @@ async function main() {
       suscripcionesFallidas: cont.suscFallidas,
       segundosAPlenaCarga: Math.round(segPleno),
       gpsPorSegundo: +(pleno.gpsOk / segPleno).toFixed(1),
+      guardadosEnTablaPorSegundo: conBroadcast ? +(pleno.guardados / segPleno).toFixed(1) : null,
       gpsEsperadosPorSegundo: +(tareasBuses.length / (cfg.intervaloMs / 1000)).toFixed(1),
       eventosRealtimePorSegundo: +(pleno.eventos / segPleno).toFixed(1),
       eventosEntregadosVsEsperados: pleno.esperados === 0 ? null : +(pleno.eventos / pleno.esperados).toFixed(3),
@@ -333,6 +399,7 @@ async function main() {
       perfilMotorista: m.perfil.resumen(),
       gpsPlenaCarga: m.gps.resumen(),
       gpsDuranteRampa: gpsRampa,
+      guardadoPlenaCarga: conBroadcast ? m.guardado.resumen() : null,
       cargaInicialPasajero: m.cargaInicial.resumen(),
       consultas: resumenConsultas,
       suscripcionRealtime: m.suscripcion.resumen(),
@@ -367,6 +434,7 @@ function imprimir(r) {
   console.log('\nLatencias (ms):')
   fila('login motorista', r.latenciasMs.loginMotorista)
   fila('GPS a plena carga', r.latenciasMs.gpsPlenaCarga)
+  if (r.latenciasMs.guardadoPlenaCarga) fila('guardado en tabla', r.latenciasMs.guardadoPlenaCarga)
   fila('carga inicial pasajero', r.latenciasMs.cargaInicialPasajero)
   for (const [k, v] of Object.entries(r.latenciasMs.consultas)) fila(`  select ${k}`, v)
   fila('suscripción realtime', r.latenciasMs.suscripcionRealtime)
