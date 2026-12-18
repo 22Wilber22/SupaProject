@@ -101,26 +101,6 @@ alter table public.stops
   add constraint stops_route_id_seq_key unique (route_id, seq)
   deferrable initially deferred;
 
--- Segunda barrera: aunque alguien escribiera sin pasar por las funciones.
-alter table public.routes drop constraint if exists routes_name_len;
-alter table public.routes drop constraint if exists routes_direction_len;
-alter table public.routes drop constraint if exists routes_path_array;
-alter table public.stops drop constraint if exists stops_name_len;
-alter table public.stops drop constraint if exists stops_coords_sv;
-
-alter table public.routes
-  add constraint routes_name_len check (char_length(btrim(name)) between 1 and 80) not valid;
-alter table public.routes
-  add constraint routes_direction_len check (char_length(btrim(direction)) between 1 and 80) not valid;
-alter table public.routes
-  add constraint routes_path_array
-  check (jsonb_typeof(path) = 'array' and jsonb_array_length(path) between 2 and 5000) not valid;
-alter table public.stops
-  add constraint stops_name_len check (char_length(btrim(name)) between 1 and 80) not valid;
-alter table public.stops
-  add constraint stops_coords_sv
-  check (lat between 13.0 and 14.6 and lng between -90.3 and -87.5) not valid;
-
 -- ¿Es un par [lat, lng] de números dentro de El Salvador (con margen)?
 -- CASE evita convertir a número algo que no lo es.
 create or replace function public.punto_valido(p_lat jsonb, p_lng jsonb)
@@ -136,6 +116,48 @@ as $$
     else false
   end;
 $$;
+
+-- ¿Es un trazado válido? Lista de 2 a 5000 pares [lat, lng] dentro de El Salvador.
+-- Lo usa el CHECK de routes, así que también frena a un admin que escriba directo por la API
+-- sin pasar por admin_guardar_ruta.
+create or replace function public.trazado_valido(p_path jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when pg_catalog.jsonb_typeof(p_path) <> 'array' then false
+    when pg_catalog.jsonb_array_length(p_path) not between 2 and 5000 then false
+    else not exists (
+      select 1 from pg_catalog.jsonb_array_elements(p_path) e
+      where pg_catalog.jsonb_typeof(e) <> 'array'
+         or pg_catalog.jsonb_array_length(e) <> 2
+         or not public.punto_valido(e -> 0, e -> 1)
+    )
+  end;
+$$;
+
+-- Segunda barrera: aunque alguien escribiera sin pasar por las funciones.
+alter table public.routes drop constraint if exists routes_name_len;
+alter table public.routes drop constraint if exists routes_direction_len;
+alter table public.routes drop constraint if exists routes_path_array;
+alter table public.stops drop constraint if exists stops_name_len;
+alter table public.stops drop constraint if exists stops_coords_sv;
+
+alter table public.routes
+  add constraint routes_name_len check (char_length(btrim(name)) between 1 and 80) not valid;
+alter table public.routes
+  add constraint routes_direction_len check (char_length(btrim(direction)) between 1 and 80) not valid;
+alter table public.routes
+  add constraint routes_path_array
+  check (public.trazado_valido(path)) not valid;
+alter table public.stops
+  add constraint stops_name_len check (char_length(btrim(name)) between 1 and 80) not valid;
+alter table public.stops
+  add constraint stops_coords_sv
+  check (lat between 13.0 and 14.6 and lng between -90.3 and -87.5) not valid;
+
 
 -- =============================================================================
 -- 4. RLS DE ESCRITURA (SOLO ADMIN)
@@ -311,6 +333,8 @@ $$;
 
 revoke execute on function public.punto_valido(jsonb, jsonb) from public, anon;
 grant execute on function public.punto_valido(jsonb, jsonb) to authenticated;
+revoke execute on function public.trazado_valido(jsonb) from public, anon;
+grant execute on function public.trazado_valido(jsonb) to authenticated;
 revoke execute on function public.admin_guardar_ruta(jsonb, jsonb) from public, anon;
 revoke execute on function public.admin_borrar_ruta(smallint) from public, anon;
 grant execute on function public.admin_guardar_ruta(jsonb, jsonb) to authenticated;
@@ -340,6 +364,8 @@ commit;
 -- drop policy if exists stops_update_admin on public.stops;
 -- drop policy if exists stops_delete_admin on public.stops;
 -- revoke insert, update, delete on public.routes, public.stops from authenticated;
+-- alter table public.routes drop constraint if exists routes_path_array;
+-- drop function if exists public.trazado_valido(jsonb);
 -- drop function if exists public.punto_valido(jsonb, jsonb);
 -- drop function if exists public.is_admin();
 -- drop table if exists public.admins;
