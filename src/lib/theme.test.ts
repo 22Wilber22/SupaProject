@@ -44,3 +44,18 @@ describe('tokens de color: una sola fuente', () => {
     expect(manifest.background_color.toLowerCase()).toBe(theme.bg)
   })
 })
+
+describe('tokens de color en el panel de flota', () => {
+  const vars = rootVars(read('src/styles.css'))
+  const fleetCss = read('src/components/fleet/fleet.css')
+
+  it('fleet.css no tiene hex sueltos', () => {
+    expect(fleetCss.match(/#[0-9a-f]{3,8}\b/gi) ?? []).toEqual([])
+  })
+
+  it('cada var(--color-*) de fleet.css está definida en :root', () => {
+    const used = new Set([...fleetCss.matchAll(/var\((--color-[\w-]+)\)/g)].map((m) => m[1]))
+    expect(used.size).toBeGreaterThan(0)
+    for (const name of used) expect(vars.has(name), name).toBe(true)
+  })
+})
