@@ -28,7 +28,8 @@ vi.mock('../lib/supabase', () => ({ supabase: {
 } }))
 let root: Root
 let state: TransitDataState
-const data = (table: string) => ({ data: table === 'vehicle_status' ? { vehicle_id: 1, is_active: true } : [], error: null })
+const statusRow = (vehicle_id: number) => ({ vehicle_id, lat: 13.7, lng: -89.2, source: 'gps', is_active: true, updated_at: '2026-12-18T18:00:00Z' })
+const data = (table: string) => ({ data: table === 'vehicle_status' ? statusRow(1) : [], error: null })
 function Probe() { state = useTransitData(); return null }
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -69,7 +70,7 @@ it.each(['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'])('reconecta después de %s e ig
   expect(state.realtimeState).toBe('connecting')
   act(() => old.status('SUBSCRIBED'))
   expect(state.realtimeState).toBe('connecting')
-  act(() => old.update({ new: { vehicle_id: 99 } }))
+  act(() => old.update({ new: statusRow(99) }))
   expect(state.vehicleStatus?.vehicle_id).toBe(1)
   act(() => mock.channels[1].status('SUBSCRIBED'))
   expect(state.realtimeState).toBe('subscribed')
@@ -94,4 +95,11 @@ it('una consulta antigua no pisa el resultado de un reintento', async () => {
   await act(async () => pending.forEach(resolve => resolve({ data: null, error: { message: 'old error' } })))
   expect(state.error).toBeNull()
   expect(state.vehicleStatus?.vehicle_id).toBe(1)
+})
+it('descarta una posición inválida que llega en vivo', async () => {
+  await mount()
+  act(() => mock.channels[0].update({ new: { ...statusRow(1), lat: 40 } }))
+  expect(state.vehicleStatus?.lat).toBe(13.7)
+  act(() => mock.channels[0].update({ new: { ...statusRow(1), lat: 13.8 } }))
+  expect(state.vehicleStatus?.lat).toBe(13.8)
 })
