@@ -64,6 +64,17 @@ create table if not exists public.fleet_terminal_events (
 create index if not exists fleet_terminal_events_vehicle_time_idx
   on public.fleet_terminal_events (vehicle_id, happened_at desc);
 
+-- Última posición creíble de cada bus de empresa. El trigger compara cada GPS nuevo contra
+-- esta y descarta los saltos imposibles (más de 120 km/h), así un motorista con un GPS
+-- falso no puede «teletransportarse» a la terminal para inventar vueltas.
+-- Nadie la lee ni la escribe desde la app: solo el trigger (security definer).
+create table if not exists public.fleet_last_position (
+  vehicle_id smallint primary key references public.vehicles (id) on delete cascade,
+  lat float8 not null,
+  lng float8 not null,
+  seen_at timestamptz not null
+);
+
 -- =============================================================================
 -- 3. TRIGGER: ANOTAR LLEGADAS Y SALIDAS
 -- =============================================================================
@@ -104,6 +115,8 @@ declare
   v_last_lng float8;
   v_near_stop smallint;
   v_driver text;
+  v_prev record;
+  v_seconds float8;
 begin
   if new.lat is null or new.lng is null or not new.is_active then
     return null;
@@ -113,6 +126,25 @@ begin
   if not exists (select 1 from public.fleet_vehicles fv where fv.vehicle_id = new.vehicle_id) then
     return null;
   end if;
+
+  -- Salto imposible: más de 120 km/h (33.3 m/s) desde la última posición creíble.
+  -- No se anota nada ni se mueve la referencia; la próxima posición se compara contra
+  -- la última creíble, con el tiempo que haya pasado desde entonces.
+  select lp.lat, lp.lng, lp.seen_at into v_prev
+  from public.fleet_last_position lp
+  where lp.vehicle_id = new.vehicle_id;
+
+  if found then
+    v_seconds := greatest(extract(epoch from (now() - v_prev.seen_at)), 1);
+    if public.fleet_distance_m(v_prev.lat, v_prev.lng, new.lat, new.lng) / v_seconds > 33.3 then
+      return null;
+    end if;
+  end if;
+
+  insert into public.fleet_last_position (vehicle_id, lat, lng, seen_at)
+  values (new.vehicle_id, new.lat, new.lng, now())
+  on conflict (vehicle_id) do update
+    set lat = excluded.lat, lng = excluded.lng, seen_at = excluded.seen_at;
 
   select v.route_id into v_route from public.vehicles v where v.id = new.vehicle_id;
   if v_route is null then
@@ -195,6 +227,7 @@ alter table public.fleet_companies enable row level security;
 alter table public.fleet_members enable row level security;
 alter table public.fleet_vehicles enable row level security;
 alter table public.fleet_terminal_events enable row level security;
+alter table public.fleet_last_position enable row level security;  -- sin políticas: nadie desde la app
 
 drop policy if exists fleet_companies_select_member on public.fleet_companies;
 create policy fleet_companies_select_member
@@ -244,6 +277,7 @@ create policy drivers_select_fleet_owner
 
 revoke all on public.fleet_companies, public.fleet_members, public.fleet_vehicles,
   public.fleet_terminal_events from anon, authenticated;
+revoke all on public.fleet_last_position from anon, authenticated;
 grant select on public.fleet_companies, public.fleet_members, public.fleet_vehicles,
   public.fleet_terminal_events to authenticated;
 
@@ -254,7 +288,7 @@ commit;
 -- =============================================================================
 -- select tablename, rowsecurity from pg_tables
 -- where schemaname = 'public' and tablename like 'fleet_%';
--- Debe dar 4 filas con rowsecurity = true.
+-- Debe dar 5 filas con rowsecurity = true.
 
 -- =============================================================================
 -- 6. DAR DE ALTA UNA EMPRESA (manual, aparte)

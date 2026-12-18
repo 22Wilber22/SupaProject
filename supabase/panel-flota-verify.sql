@@ -37,6 +37,7 @@ insert into public.drivers (user_id, display_name, vehicle_id)
 values ('dddddddd-0000-4000-8000-00000000000d', 'Motorista Verificación', 1);
 update public.vehicle_status set lat = null, lng = null, is_active = false where vehicle_id = 1;
 delete from public.fleet_terminal_events where vehicle_id in (1, 32001);
+delete from public.fleet_last_position where vehicle_id in (1, 32001);
 
 -- 1. anon no ve ni escribe nada de flota.
 set local role anon;
@@ -59,17 +60,39 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-4000-8000-00000000000d","role":"authenticated"}', true);
 -- 2a. Enciende cerca de la parada 1 (terminal) -> llegada.
 update public.vehicle_status set lat = 13.70102, lng = -89.24003, source = 'gps', is_active = true where vehicle_id = 1;
+reset role;
+update public.fleet_last_position set seen_at = seen_at - interval '10 minutes';  -- simula el paso del tiempo
+set local role authenticated;
 -- 2b. Se mueve 120 m (dentro de 150 m) -> nada.
 update public.vehicle_status set lat = 13.70100, lng = -89.23893 where vehicle_id = 1;
+reset role;
+update public.fleet_last_position set seen_at = seen_at - interval '10 minutes';  -- simula el paso del tiempo
+set local role authenticated;
 -- 2c. Sale a la parada 3 -> salida.
 update public.vehicle_status set lat = 13.7000, lng = -89.2260 where vehicle_id = 1;
+reset role;
+update public.fleet_last_position set seen_at = seen_at - interval '10 minutes';  -- simula el paso del tiempo
+set local role authenticated;
 -- 2d. Pasa por la parada 3 de nuevo (no es terminal) -> nada.
 update public.vehicle_status set lat = 13.6999, lng = -89.2250 where vehicle_id = 1;
+reset role;
+update public.fleet_last_position set seen_at = seen_at - interval '10 minutes';  -- simula el paso del tiempo
+set local role authenticated;
 -- 2e. Llega a la parada 6 (terminal) -> llegada.
 update public.vehicle_status set lat = 13.6985, lng = -89.2051 where vehicle_id = 1;
+reset role;
+update public.fleet_last_position set seen_at = seen_at - interval '10 minutes';  -- simula el paso del tiempo
+set local role authenticated;
 -- 2f. Regresa: salida de la 6 y llegada a la 1.
 update public.vehicle_status set lat = 13.6995, lng = -89.2190 where vehicle_id = 1;
+reset role;
+update public.fleet_last_position set seen_at = seen_at - interval '10 minutes';  -- simula el paso del tiempo
+set local role authenticated;
 update public.vehicle_status set lat = 13.7010, lng = -89.2400 where vehicle_id = 1;
+-- 2i. GPS falso: salta al instante de la terminal 1 a la 6 y se queda ahí -> nada
+--     (ni salida de la 1 ni llegada a la 6), y la referencia sigue en la terminal 1.
+update public.vehicle_status set lat = 13.6985, lng = -89.2051 where vehicle_id = 1;
+update public.vehicle_status set lat = 13.6985, lng = -89.2051 where vehicle_id = 1;
 -- 2g. El motorista no puede leer los eventos (no es dueño).
 do $t$ begin
   if exists (select 1 from public.fleet_terminal_events) then
@@ -89,6 +112,10 @@ begin
   if exists (select 1 from public.fleet_terminal_events where vehicle_id = 1
              and driver_name is distinct from 'Motorista Verificación') then
     raise exception 'FALLÓ 2h: el evento no guardó el nombre del motorista';
+  end if;
+  if not exists (select 1 from public.fleet_last_position
+                 where vehicle_id = 1 and lat = 13.7010 and lng = -89.2400) then
+    raise exception 'FALLÓ 2i: el salto imposible movió la referencia de posición';
   end if;
 end $t$;
 

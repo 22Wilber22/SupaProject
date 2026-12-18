@@ -16,6 +16,11 @@ El servidor (trigger en `vehicle_status`) anota una **llegada** cuando el bus qu
 aleja más de 150 m de esa terminal. Una vuelta es ida y regreso: sale de una terminal,
 llega a la otra y vuelve. El día se cuenta desde la medianoche de El Salvador.
 
+Si el GPS salta más rápido que 120 km/h desde la última posición creíble, el servidor no
+anota nada: así un GPS falso no puede «teletransportar» el bus a la terminal. Un GPS falso
+que se mueve a velocidad normal no se puede detectar desde el servidor; el evento guarda la
+fuente (`gps` o `sim`) y el nombre del motorista para revisarlo.
+
 ## Seguridad
 - Un dueño solo lee su empresa, sus buses, sus llegadas y salidas y el nombre de sus
   motoristas (RLS en Supabase). Cambiar un id en el navegador no muestra otra empresa.
