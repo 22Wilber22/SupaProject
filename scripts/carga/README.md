@@ -2,8 +2,9 @@
 
 Simula buses mandando GPS y pasajeros usando la app, para ver cuánto aguanta el backend de Supabase.
 
-- **Bus:** inicia sesión como motorista, lee su fila en `drivers` y cada 3 s hace el mismo `update` a `vehicle_status` que `DriverView` (con `.select().single()`).
-- **Pasajero:** hace las 5 consultas iniciales de `useTransitData` (routes, stops, destinations, vehicles, vehicle_status) y se suscribe por Realtime `postgres_changes` a un bus, igual que la app.
+- **Bus:** inicia sesión como motorista, lee su fila en `drivers` y cada 3 s hace lo mismo que `DriverView`: publica la posición por REST en el canal privado `vehiculo:<id>` (Broadcast) y, cada 6 s, la guarda en `vehicle_status`.
+- **Pasajero:** hace las 5 consultas iniciales de `useTransitData` (routes, stops, destinations, vehicles, vehicle_status) y escucha el canal privado de un bus, igual que la app.
+- Con `CARGA_AVISO=postgres` se mide la forma anterior (update en cada GPS y pasajeros con `postgres_changes`) para comparar.
 - Cada bus y cada pasajero es un cliente aparte (su propia sesión y su propio websocket), como un celular.
 
 Resultados medidos y qué significan: [`docs/prueba-carga.md`](../../docs/prueba-carga.md).
@@ -27,9 +28,12 @@ mkdir -p ~/cf-carga && cd ~/cf-carga
 npx supabase init
 npx supabase start -x studio,imgproxy,storage-api,edge-runtime,logflare,vector,mailpit,postgres-meta,supavisor
 
-# 2. Cargar el esquema de la app
+# 2. Cargar el esquema de la app y los permisos del aviso en vivo
 psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -f <ruta-al-repo>/supabase/schema.sql
+psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -f <ruta-al-repo>/supabase/aviso-en-vivo.sql
 ```
+
+Si la CLI no puede bajar imágenes de `ghcr.io`, se puede usar Docker Hub: `SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io npx supabase start ...`.
 
 Dos ajustes del entorno local, porque si no la prueba mide los topes y no la app:
 
@@ -51,6 +55,7 @@ export CARGA_PASSWORD=$(openssl rand -hex 16)   # clave de las cuentas de motori
 # 4. Preparar, correr y limpiar (desde la raíz del repo)
 CARGA_BUSES=1000 npm run carga:preparar
 CARGA_BUSES=1000 CARGA_PASAJEROS=1000 npm run carga:correr
+npm run carga:permisos   # quién puede publicar y escuchar en el canal (necesita 2+ buses preparados)
 npm run carga:limpiar
 ```
 
@@ -65,6 +70,7 @@ Si corrés varias pruebas seguidas, reiniciá PostgREST entre corridas (`docker 
 | `CARGA_RAMPA_SEG` | 60 | Segundos para ir conectando a todos |
 | `CARGA_DURACION_SEG` | 120 | Segundos midiendo con todos conectados |
 | `CARGA_INTERVALO_MS` | 3000 | Cada cuánto manda GPS un bus (la app usa 3000) |
+| `CARGA_AVISO` | `broadcast` | `broadcast`: como la app (canal privado por bus). `postgres`: la forma anterior, para comparar |
 | `CARGA_MODO` | `repartido` | `repartido`: cada pasajero sigue un bus al azar. `mismo`: todos siguen el mismo bus |
 | `CARGA_RECARGA_SEG` | 0 | Si es mayor que 0, cada pasajero repite las 5 consultas cada tantos segundos |
 | `CARGA_LOGIN_PARALELO` | 20 | Inicios de sesión a la vez durante la rampa |
