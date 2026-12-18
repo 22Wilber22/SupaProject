@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { readablePlaceName } from '../lib/placeNames'
 import { supabase } from '../lib/supabase'
+import { sanitizeVehicleStatus } from '../lib/vehicleStatus'
 import type {
   DestinationRow,
   RouteRow,
@@ -103,7 +104,7 @@ export function useTransitData(): TransitDataState {
         setStops((stopsRes.data as StopRow[] | null) ?? [])
         setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
         setVehicles((vehiclesRes.data as VehicleRow[] | null) ?? [])
-        setVehicleStatus((statusRes.data as VehicleStatusRow | null) ?? null)
+        setVehicleStatus(sanitizeVehicleStatus(statusRes.data))
         setNowMs(Date.now())
         setLoading(false)
       } catch {
@@ -143,7 +144,8 @@ export function useTransitData(): TransitDataState {
         },
         (payload) => {
           if (!active) return
-          const next = payload.new as VehicleStatusRow
+          const next = sanitizeVehicleStatus(payload.new)
+          if (!next) return
           setVehicleStatus(next)
           setNowMs(Date.now())
         }
