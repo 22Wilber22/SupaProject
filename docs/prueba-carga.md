@@ -25,7 +25,7 @@ Buses mandando GPS cada 3 s, 60 s medidos con todos conectados (rampa de 30 s). 
 | 100 | 1000 | 33 de 33 | 4 / 7 / 11 | 8 / 15 / 22 | 10 % | 1611 / 2828 / 3479 |
 | 50 | 1000 | 17 de 17 | 5 / 8 / 12 | 8 / 14 / 21 | 9 % | 1545 / 2943 / 3281 |
 
-Ninguna de estas corridas tuvo errores. Inicio de sesión de 1000 motoristas: p50 ≈ 100 ms, p99 ≈ 190 ms.
+Ninguna de estas corridas tuvo errores. Inicio de sesión de 1000 motoristas: p50 ≈ 100 ms, p99 ≈ 190 ms (en las corridas de Broadcast dio p50 ≈ 660 ms con el mismo código de login; no se investigó la diferencia).
 
 "Posiciones que llegan" es lo que recibieron los pasajeros dividido entre lo que debían recibir (cada GPS guardado × pasajeros siguiendo ese bus). "GPS → pasajero" se mide solo sobre las que llegaron.
 
@@ -50,8 +50,40 @@ No se traslada:
 - **La red.** Aquí todo fue dentro de la misma máquina; desde un celular en San Salvador hay que sumar el viaje a la región del proyecto.
 - **El tope de inicios de sesión** (30 cada 5 min por IP). Lo subí en local porque los 1000 motoristas salían de una sola máquina; en la calle cada celular tiene su propia IP.
 
+## Con Broadcast (18-12-2026, después del cambio)
+
+Misma máquina (4 núcleos, 16 GB), Supabase local (Realtime v2.191.0, PostgreSQL 17), `supabase/schema.sql` + `supabase/aviso-en-vivo.sql`. Buses mandando GPS cada 3 s, rampa de 30 s y 60 s medidos con todos conectados. Topes de Realtime subidos a 5000 conexiones y 10 000 mensajes/s salvo donde dice "topes Free". **No se corrió contra producción.**
+
+Ahora el motorista publica la posición por REST en el canal privado `vehiculo:<id>` y la guarda en `vehicle_status` cada 6 s; el pasajero escucha ese canal.
+
+| Corrida | Posiciones que llegan | GPS → pasajero (p50 / p95 / p99 ms) | Envío GPS (ms) | Guardado en tabla | Carga inicial pasajero (ms) | Errores |
+| --- | --- | --- | --- | --- | --- | --- |
+| Antes (`postgres_changes`), 1000 buses / 1000 pasajeros, medido hoy en la misma máquina | **8 %** | 1045 / 2990 / 4511 | 4 / 12 / 27 | 334 updates/s | 199 / 787 / 1109 | 0 |
+| **Broadcast, 1000 / 1000** | **100 %** | **6 / 16 / 35** | 6 / 17 / 36 | 130 updates/s | 35 / 328 / 430 | 0 |
+| Broadcast, 1000 / 1000, todos al mismo bus | 100 % | 29 / 48 / 53 | 6 / 21 / 39 | 132 updates/s | 90 / 418 / 553 | 0 |
+| Broadcast, 30 buses / 200 pasajeros, topes Free | 100 % | 5 / 7 / 8 | 6 / 8 / 9 | 4 updates/s | 7 / 12 / 26 | 1 envío rechazado (429) |
+| Broadcast, 100 / 200, topes Free | 100 % | 5 / 7 / 10 | 5 / 8 / 12 | 13 updates/s | 7 / 12 / 21 | 0 |
+| Broadcast, 280 / 200, topes Free | 100 % | 4 / 6 / 9 | 4 / 7 / 9 | 36 updates/s | 8 / 17 / 37 | 0 |
+| Broadcast, 330 / 200, topes Free | 100 % de lo aceptado | 4 / 6 / 8 | 4 / 6 / 9 | 42 updates/s | 8 / 15 / 22 | 2312 envíos rechazados (429): pasan 77 de 110 GPS/s |
+| Broadcast, 1000 / 1000, topes Free | 0 % | – | – | 129 updates/s | 56 / 349 / 521 | todos los envíos rechazados (26 874 × 429); 507 pasajeros sin conexión |
+
+"Antes" se repitió hoy con `CARGA_AVISO=postgres` para comparar en la misma máquina: da lo mismo que la tabla de arriba (8 % frente a 10 %).
+
+### Qué cambió
+
+1. **Llegan todas las posiciones, en milisegundos.** Con 1000 pasajeros pasó de 8 % a 100 %, y el atraso de 1 a 3 s a 6 ms (p50). Ya no depende de cuántos pasajeros escuchan: Realtime reenvía el mensaje sin consultar la base por cada uno.
+2. **La base trabaja menos.** Los updates a `vehicle_status` bajan de 334 a 130 por segundo con 1000 buses, porque se guarda cada 6 s en vez de cada 3 s. La carga inicial del pasajero también mejoró (p99 de 1,1 s a 0,4 s) al no tener a Realtime revisando cada cambio contra cada suscriptor.
+3. **Los motoristas no ocupan conexiones en vivo.** Publican por REST, así que las 200 conexiones del plan Free quedan para pasajeros.
+4. **Permisos probados** con `npm run carga:permisos` (7 casos): un anónimo escucha pero no publica; un motorista publica solo en el canal de su bus; un canal público con el mismo nombre no se mezcla con el privado.
+
+### Lo que no cambia: los topes del plan
+
+- **Free: 200 conexiones en vivo.** Igual que antes, solo 200 pasajeros pueden escuchar a la vez; los demás no se conectan.
+- **Free: 100 mensajes por segundo.** En local el tope contó los envíos de los motoristas: hasta unos 280 buses (93 GPS/s) todo bien; con 330 pasaron 77 de 110 GPS por segundo (se rechazó cerca del 30 %); con 1000 se rechazaron todos y nadie recibió nada. La documentación de Supabase cuenta como mensaje tanto lo que entra como lo que sale hacia cada cliente, así que en la nube el margen puede ser bastante menor; hay que medirlo allá antes de confiar en el número. Si algún día hay cientos de buses, hace falta plan Pro (10 000 conexiones, 2500 mensajes/s) o mandar GPS con menos frecuencia.
+- Los topes, la máquina y la red de producción no se miden en local; lo que sí se traslada es el código, la RLS y el patrón (Broadcast no depende de cuántos escuchan).
+
 ## Qué haría después (no está en este PR)
 
-- Cambiar el aviso en vivo a **Broadcast** (por ejemplo con un trigger que use `realtime.broadcast_changes` en `vehicle_status`, o que el motorista transmita por un canal de su ruta). Supabase midió 10 000 mensajes/s con 80 000 usuarios así.
+- ~~Cambiar el aviso en vivo a **Broadcast**~~: hecho, resultados arriba.
 - Mientras tanto, la app puede seguir recargando la posición por consulta normal si el canal falla, que según esta prueba aguanta de sobra.
 - Repetir esta prueba contra un proyecto de Supabase de pruebas en la nube (no el de producción) para medir con la red y la máquina reales.
