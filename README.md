@@ -5,7 +5,7 @@ Aplicación web móvil para saber en tiempo real cuándo llega el micro a una pa
 ## Stack y alcance del MVP
 
 - **Frontend:** React 19 + TypeScript + Vite 6 + Leaflet + OpenStreetMap.
-- **Backend:** Supabase (PostgreSQL + Auth + Realtime `postgres_changes`), sin Edge Functions ni servidores intermedios.
+- **Backend:** Supabase (PostgreSQL + Auth + Realtime Broadcast), sin Edge Functions ni servidores intermedios.
 - **Alcance actual:** 1 ruta (`1` sentido), `1` unidad (`Micro 1`), 6 paradas ordenadas y 2 destinos de ejemplo.
 
 ---
@@ -68,7 +68,7 @@ Definidas en [`.env.example`](.env.example):
   - Lectura pública (`anon` y `authenticated`) sobre `routes`, `stops`, `destinations`, `vehicles`, `vehicle_status`.
   - `drivers` solo visible por el propio usuario autenticado (`user_id = auth.uid()`).
   - `UPDATE` permitido únicamente en `(lat, lng, source, is_active)` de `vehicle_status` para el motorista asignado a ese `vehicle_id`.
-- **Realtime:** `vehicle_status` publicada en `supabase_realtime`; el cliente escucha `postgres_changes` (`UPDATE`, `vehicle_id=eq.1`).
+- **Aviso en vivo (Realtime Broadcast):** el motorista publica su posición por REST en el canal privado `vehiculo:<id>` y el pasajero escucha ese canal (`src/lib/liveLocation.ts`, `src/lib/liveApi.ts`). La posición también se guarda en `vehicle_status` cada 6 s y al arrancar o detener. Permisos en [`supabase/aviso-en-vivo.sql`](supabase/aviso-en-vivo.sql): cualquiera escucha, solo el motorista asignado publica. `vehicle_status` sigue en `supabase_realtime` para el panel de flota.
 - **Verificación SQL:** [`supabase/verify.sql`](supabase/verify.sql) prueba roles `anon`, `authenticated` sin permiso y motorista asignado dentro de una subtransacción con rollback automático.
 
 ### Cliente web (`src/`)

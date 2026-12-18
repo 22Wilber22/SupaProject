@@ -2,6 +2,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { interpolatePointAtFraction } from '../lib/transit'
+import { shouldPersist, type LivePosition, type PersistState } from '../lib/liveLocation'
+import { publishLivePosition } from '../lib/liveApi'
 import type {
   DriverRow,
   LocationSource,
@@ -190,27 +192,74 @@ export function DriverView({
     }
   }, [session, profileAttempt])
 
+  const persistRef = useRef<PersistState | null>(null)
+  // Última posición conocida: la parada (is_active=false) la repite para que el pasajero no pierda el punto.
+  const lastStatusRef = useRef<VehicleStatusRow | null>(vehicleStatus)
+  useEffect(() => {
+    if (vehicleStatus && (!driver || vehicleStatus.vehicle_id === driver.vehicle_id)) {
+      lastStatusRef.current = vehicleStatus
+    }
+  }, [vehicleStatus, driver])
+  useEffect(() => {
+    persistRef.current = null
+  }, [driver?.vehicle_id])
+
+  // Manda la posición en vivo (Broadcast) y, cada PERSIST_INTERVAL_MS o al arrancar/detener,
+  // también la guarda en vehicle_status. El pasajero escucha el canal, no la tabla.
   const sendUpdate = useCallback(
     async (patch: VehicleStatusUpdateInput): Promise<boolean> => {
       if (!driver) return false
+      const vehicleId = driver.vehicle_id
+      const last = lastStatusRef.current?.vehicle_id === vehicleId ? lastStatusRef.current : null
+      const position: LivePosition = {
+        vehicle_id: vehicleId,
+        lat: patch.lat !== undefined ? patch.lat : last?.lat ?? null,
+        lng: patch.lng !== undefined ? patch.lng : last?.lng ?? null,
+        source: patch.source ?? last?.source ?? 'gps',
+        is_active: patch.is_active,
+      }
+      const nowMs = Date.now()
+      const persist = shouldPersist(persistRef.current, patch.is_active, nowMs)
+
       setTxBusy(true)
       setTxError(null)
 
-      const { data, error } = await supabase
-        .from('vehicle_status')
-        .update(patch)
-        .eq('vehicle_id', driver.vehicle_id)
-        .select('vehicle_id, lat, lng, source, is_active, updated_at')
-        .single()
+      const [liveOk, saved] = await Promise.all([
+        publishLivePosition(position),
+        persist
+          ? supabase
+              .from('vehicle_status')
+              .update(patch)
+              .eq('vehicle_id', vehicleId)
+              .select('vehicle_id, lat, lng, source, is_active, updated_at')
+              .single()
+              .then(
+                (res) => res,
+                () => ({ data: null, error: { message: 'network' } })
+              )
+          : Promise.resolve(null),
+      ])
 
       setTxBusy(false)
 
-      if (error) {
-        setTxError(error.message)
+      const savedOk = saved !== null && !saved.error && saved.data !== null
+      if (savedOk) persistRef.current = { atMs: nowMs, isActive: patch.is_active }
+
+      if (!liveOk && !savedOk) {
+        setTxError('No se pudo enviar la ubicación. Revisá tu conexión y probá de nuevo.')
         return false
       }
+      if (!liveOk) {
+        setTxError('Se guardó la ubicación, pero no llegó en vivo a los pasajeros. Probá de nuevo.')
+      } else if (persist && !savedOk) {
+        setTxError('La ubicación llegó en vivo, pero no se pudo guardar. Se reintenta sola.')
+      }
 
-      onStatusSaved(data as VehicleStatusRow)
+      const next: VehicleStatusRow = savedOk
+        ? (saved.data as VehicleStatusRow)
+        : { ...position, updated_at: new Date(nowMs).toISOString() }
+      lastStatusRef.current = next
+      onStatusSaved(next)
       return true
     },
     [driver, onStatusSaved]
