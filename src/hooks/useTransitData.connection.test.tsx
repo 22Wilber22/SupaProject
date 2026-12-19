@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useTransitData, type TransitDataState } from './useTransitData'
 
-const mock = vi.hoisted(() => ({ query: vi.fn(), channels: [] as { status: (status: string) => void; update: (payload: unknown) => void }[], remove: vi.fn() }))
+type FakeChannel = { topic: string; options: unknown; event: unknown; status: (status: string) => void; update: (message: unknown) => void }
+const mock = vi.hoisted(() => ({ query: vi.fn(), channels: [] as FakeChannel[], remove: vi.fn(), setAuth: vi.fn(async () => {}) }))
 vi.mock('../lib/supabase', () => ({ supabase: {
   from: (table: string) => {
     let signal: AbortSignal
@@ -15,11 +16,12 @@ vi.mock('../lib/supabase', () => ({ supabase: {
     }
     return builder
   },
-  channel: () => {
-    const callbacks = { status: (_status: string) => {}, update: (_payload: unknown) => {} }
+  realtime: { setAuth: mock.setAuth },
+  channel: (topic: string, options: unknown) => {
+    const callbacks: FakeChannel = { topic, options, event: null, status: () => {}, update: () => {} }
     mock.channels.push(callbacks)
     const channel = {
-      on: (_event: unknown, _filter: unknown, callback: typeof callbacks.update) => { callbacks.update = callback; return channel },
+      on: (type: string, filter: { event: string }, callback: FakeChannel['update']) => { callbacks.event = { type, ...filter }; callbacks.update = callback; return channel },
       subscribe: (callback: typeof callbacks.status) => { callbacks.status = callback; return channel },
     }
     return channel
@@ -39,6 +41,8 @@ beforeEach(() => {
 })
 afterEach(() => { act(() => root.unmount()); vi.useRealTimers(); vi.clearAllMocks() })
 async function mount() { await act(async () => root.render(<Probe />)) }
+const live = (payload: Record<string, unknown>) => ({ type: 'broadcast', event: 'posicion', payload })
+const position = { vehicle_id: 1, lat: 13.7, lng: -89.22, source: 'gps', is_active: true }
 it('captura rechazo de red y recupera las consultas con reload', async () => {
   mock.query.mockRejectedValue(new Error('Network internal detail'))
   await mount()
@@ -69,8 +73,8 @@ it.each(['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'])('reconecta después de %s e ig
   expect(state.realtimeState).toBe('connecting')
   act(() => old.status('SUBSCRIBED'))
   expect(state.realtimeState).toBe('connecting')
-  act(() => old.update({ new: { vehicle_id: 99 } }))
-  expect(state.vehicleStatus?.vehicle_id).toBe(1)
+  act(() => old.update(live({ ...position, lat: 13.9 })))
+  expect(state.vehicleStatus?.lat).toBeNull()
   act(() => mock.channels[1].status('SUBSCRIBED'))
   expect(state.realtimeState).toBe('subscribed')
 })
@@ -94,4 +98,37 @@ it('una consulta antigua no pisa el resultado de un reintento', async () => {
   await act(async () => pending.forEach(resolve => resolve({ data: null, error: { message: 'old error' } })))
   expect(state.error).toBeNull()
   expect(state.vehicleStatus?.vehicle_id).toBe(1)
+})
+it('escucha el canal privado del bus por Broadcast, no postgres_changes', async () => {
+  await mount()
+  expect(mock.setAuth).toHaveBeenCalled()
+  expect(mock.channels[0].topic).toBe('vehiculo:1')
+  expect(mock.channels[0].options).toEqual({ config: { private: true } })
+  expect(mock.channels[0].event).toEqual({ type: 'broadcast', event: 'posicion' })
+})
+it('aplica una posición válida con la hora de llegada', async () => {
+  await mount()
+  vi.setSystemTime(Date.UTC(2026, 11, 18, 18, 0, 0))
+  act(() => mock.channels[0].update(live({ ...position, updated_at: '2000-01-01T00:00:00Z' })))
+  expect(state.vehicleStatus).toEqual({ ...position, updated_at: '2026-12-18T18:00:00.000Z' })
+})
+it.each([
+  ['de otro bus', { ...position, vehicle_id: 2 }],
+  ['fuera de El Salvador', { ...position, lat: 48.85 }],
+  ['con campos inválidos', { ...position, source: '<img src=x>' }],
+])('descarta una posición %s', async (_name, payload) => {
+  await mount()
+  act(() => mock.channels[0].update(live(payload)))
+  // La carga inicial pasa por sanitizeVehicleStatus: sin posición, el bus queda inactivo.
+  expect(state.vehicleStatus).toEqual({ vehicle_id: 1, lat: null, lng: null, source: 'gps', is_active: false, updated_at: new Date(0).toISOString() })
+})
+it('la carga inicial no pisa una posición en vivo más nueva', async () => {
+  let resolveStatus!: (value: unknown) => void
+  mock.query.mockImplementation((table: string) => table === 'vehicle_status'
+    ? new Promise(resolve => { resolveStatus = resolve })
+    : Promise.resolve(data(table)))
+  await mount()
+  act(() => mock.channels[0].update(live(position)))
+  await act(async () => resolveStatus({ data: { ...position, lat: 13.6 }, error: null }))
+  expect(state.vehicleStatus?.lat).toBe(13.7)
 })

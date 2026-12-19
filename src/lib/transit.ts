@@ -276,10 +276,26 @@ export function planTripToDestination(
       walkMeters,
       stopsCount: 0,
       reason: `Este lugar queda lejos de la ruta (~${walkMeters} m caminando desde la parada más cercana).`,
+      failure: 'far',
     }
   }
 
   if (alightingStop.seq <= boardingStop.seq) {
+    const fromBoarding = Math.round(
+      haversineMeters(boardingStop.lat, boardingStop.lng, destination.lat, destination.lng)
+    )
+    if (fromBoarding <= MAX_WALK_METERS) {
+      return {
+        valid: false,
+        boardingStop,
+        alightingStop: boardingStop,
+        destination,
+        walkMeters: fromBoarding,
+        stopsCount: 0,
+        reason: `${destination.name} queda a ~${fromBoarding} m caminando de ${boardingStop.name}. No hace falta tomar el micro.`,
+        failure: 'walk',
+      }
+    }
     return {
       valid: false,
       boardingStop,
@@ -291,6 +307,7 @@ export function planTripToDestination(
         alightingStop.seq === boardingStop.seq
           ? 'Sin combinación válida en este sentido: ya estás en la parada más cercana al destino.'
           : 'Sin combinación válida en este sentido: la parada de bajada tiene que venir después de tu parada de subida.',
+      failure: 'direction',
     }
   }
 
@@ -426,4 +443,32 @@ export const WALK_METERS_PER_MINUTE = 80
 
 export function walkMinutes(meters: number): number {
   return Math.max(1, Math.round(meters / WALK_METERS_PER_MINUTE))
+}
+
+function isCoordinate(value: unknown, limit: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit
+}
+
+/**
+ * Valida la posición del micro que llega de la base o de Realtime antes de usarla.
+ * Una fila rota (coordenadas fuera de rango, texto, fecha inválida) no debe romper
+ * el mapa ni el cálculo de llegada: se descarta la posición y el micro queda sin señal.
+ */
+export function sanitizeVehicleStatus(raw: unknown): VehicleStatusRow | null {
+  if (!raw || typeof raw !== 'object') return null
+  const row = raw as Record<string, unknown>
+  if (typeof row.vehicle_id !== 'number' || !Number.isInteger(row.vehicle_id)) return null
+
+  const hasPosition = isCoordinate(row.lat, 90) && isCoordinate(row.lng, 180)
+  const updatedAt = typeof row.updated_at === 'string' ? row.updated_at : ''
+  const validDate = updatedAt !== '' && Number.isFinite(Date.parse(updatedAt))
+
+  return {
+    vehicle_id: row.vehicle_id,
+    lat: hasPosition ? (row.lat as number) : null,
+    lng: hasPosition ? (row.lng as number) : null,
+    source: row.source === 'sim' ? 'sim' : 'gps',
+    is_active: row.is_active === true && hasPosition && validDate,
+    updated_at: validDate ? updatedAt : new Date(0).toISOString(),
+  }
 }

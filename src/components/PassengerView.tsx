@@ -4,7 +4,6 @@ import {
   filterPlaces,
   getSignalStatus,
   haversineMeters,
-  MAX_WALK_METERS,
   normalizeSearchText,
   pickRelevantStop,
   planTripToDestination,
@@ -23,6 +22,7 @@ import type {
   PlaceSearchResult,
   RouteRow,
   StopRow,
+  TripPlan,
   VehicleRow,
   VehicleStatusRow,
 } from '../types/transit'
@@ -39,6 +39,8 @@ interface PassengerViewProps {
   nowMs: number
   selectedStopId: number | null
   onSelectStop: (stop: StopRow) => void
+  /** Vuelve a la parada automática; vive en App para no perderse al cambiar de pestaña. */
+  onResetStop: () => void
   isFav: (stopId: number, routeId: number) => boolean
   onToggleFav: (stop: StopRow) => void
   /** Destino elegido; vive en App para no perderse al cambiar de pestaña. */
@@ -47,6 +49,12 @@ interface PassengerViewProps {
 }
 
 type MapSearchState = 'idle' | 'loading' | 'done' | 'error'
+
+const TRIP_FAILURE_TITLE: Record<NonNullable<TripPlan['failure']>, string> = {
+  far: 'Queda lejos de esta ruta',
+  walk: 'Llegás caminando',
+  direction: 'Sin combinación válida en este sentido',
+}
 
 const PLACE_TAG: Record<PlaceSearchResult['kind'], string> = {
   destination: 'Destino',
@@ -107,12 +115,13 @@ export function PassengerView({
   nowMs,
   selectedStopId,
   onSelectStop,
+  onResetStop,
   isFav,
   onToggleFav,
   selectedPlace,
   onSelectPlace,
 }: PassengerViewProps) {
-  const [manualStopId, setManualStopId] = useState<number | null>(selectedStopId)
+  const manualStopId = selectedStopId
   const [userPosition, setUserPosition] = useState<LatLng | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [destOpen, setDestOpen] = useState(false)
@@ -130,12 +139,6 @@ export function PassengerView({
   const testRoutes = useTestRoutes(testRoutesOn)
 
   useEffect(() => () => mapAbortRef.current?.abort(), [])
-
-  useEffect(() => {
-    if (selectedStopId != null) {
-      setManualStopId(selectedStopId)
-    }
-  }, [selectedStopId])
 
   const signal = useMemo(
     () => getSignalStatus(vehicleStatus, nowMs),
@@ -282,11 +285,9 @@ export function PassengerView({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGeoBusy(false)
-        setManualStopId(null)
-        const nextPos = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-        setUserPosition(nextPos)
-        const chosen = pickRelevantStop(route?.path ?? [], stops, busPosition, nextPos)
-        if (chosen) onSelectStop(chosen)
+        // Sin parada fija: la más cercana a vos se recalcula mientras el micro avanza.
+        onResetStop()
+        setUserPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude })
       },
       (err) => {
         setGeoBusy(false)
@@ -297,7 +298,6 @@ export function PassengerView({
   }
 
   const pickStopFromList = (stop: StopRow) => {
-    setManualStopId(stop.id)
     onSelectStop(stop)
     setListOpen(false)
   }
@@ -467,7 +467,7 @@ export function PassengerView({
           Lista de paradas
         </button>
         {manualStopId != null && (
-          <button type="button" className="link-btn" onClick={() => setManualStopId(null)}>
+          <button type="button" className="link-btn" onClick={onResetStop}>
             Volver a automática
           </button>
         )}
@@ -548,19 +548,8 @@ export function PassengerView({
 
       {!testRoutesOn && tripPlan && !tripPlan.valid && (
         <div className="alert alert--warn" role="status">
-          {tripPlan.walkMeters > MAX_WALK_METERS ? (
-            <>
-              <strong>Queda lejos de esta ruta</strong>
-              <p className="small">{tripPlan.reason}</p>
-            </>
-          ) : (
-            <>
-              <strong>Sin combinación válida en este sentido</strong>
-              <p className="small">
-                La parada de bajada tiene que venir después de tu parada de subida.
-              </p>
-            </>
-          )}
+          <strong>{TRIP_FAILURE_TITLE[tripPlan.failure ?? 'direction']}</strong>
+          <p className="small">{tripPlan.reason}</p>
         </div>
       )}
 

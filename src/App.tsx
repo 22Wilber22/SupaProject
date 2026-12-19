@@ -9,21 +9,30 @@ const DriverView = lazy(() => import('./components/DriverView'))
 const AdminView = lazy(() => import('./components/admin/AdminView'))
 import { useFavoritas } from './hooks/useFavoritas'
 import { useIsAdmin } from './hooks/useIsAdmin'
+import { useScreenHistory } from './hooks/useScreenHistory'
 import { useTransitData } from './hooks/useTransitData'
+import { HOME_SCREEN, readTrip, withAppState, type PassengerTab } from './lib/screenHistory'
 import { theme } from './lib/theme'
 import type { PlaceSearchResult, StopRow } from './types/transit'
 
-type AppMode = 'home' | 'passenger' | 'driver' | 'admin'
-type PassengerTab = 'inicio' | 'mapa' | 'perfil'
-
 export function App() {
-  const [mode, setMode] = useState<AppMode>('home')
-  const [passengerTab, setPassengerTab] = useState<PassengerTab>('inicio')
-  const [selectedStopId, setSelectedStopId] = useState<number | null>(null)
+  const { screen, goTo } = useScreenHistory()
+  const { mode, tab: passengerTab } = screen
+  // Parada y destino arrancan desde esta pestaña, para que recargar no los borre.
+  const [selectedStopId, setSelectedStopId] = useState<number | null>(
+    () => readTrip(window.history.state).stopId
+  )
   const [placeChoice, setPlaceChoice] = useState<{
     routeId: number
     place: PlaceSearchResult
-  } | null>(null)
+  } | null>(() => readTrip(window.history.state).place)
+
+  useEffect(() => {
+    window.history.replaceState(
+      withAppState(window.history.state, { stopId: selectedStopId, place: placeChoice }),
+      ''
+    )
+  }, [screen, selectedStopId, placeChoice])
 
   const {
     loading,
@@ -44,10 +53,13 @@ export function App() {
   const { favoritas, add, remove, isFav, registrarUso, clear } = useFavoritas()
   const isAdmin = useIsAdmin()
 
+  // El panel admin no va en el historial: se abre encima de la pantalla actual y al salir se vuelve a ella.
+  const [adminOpen, setAdminOpen] = useState(false)
+
   // Si la sesión deja de ser admin (p. ej. cerró sesión), se sale del panel.
   useEffect(() => {
-    if (mode === 'admin' && !isAdmin) setMode('home')
-  }, [mode, isAdmin])
+    if (adminOpen && !isAdmin) setAdminOpen(false)
+  }, [adminOpen, isAdmin])
 
   const isDriverMode = mode === 'driver'
 
@@ -70,12 +82,19 @@ export function App() {
     [registrarUso]
   )
 
+  const showPassengerTab = useCallback(
+    (tab: PassengerTab) => goTo({ mode: 'passenger', tab }),
+    [goTo]
+  )
+
+  const handleResetStop = useCallback(() => setSelectedStopId(null), [])
+
   const handleOpenFavorite = useCallback(
     (stop: StopRow) => {
       handleSelectStop(stop)
-      setPassengerTab('mapa')
+      showPassengerTab('mapa')
     },
-    [handleSelectStop]
+    [handleSelectStop, showPassengerTab]
   )
 
   const handleToggleFav = useCallback(
@@ -89,10 +108,10 @@ export function App() {
     [isFav, remove, add]
   )
 
-  if (mode === 'admin' && isAdmin) {
+  if (adminOpen && isAdmin) {
     return (
       <Suspense fallback={<p className="muted" role="status">Cargando panel...</p>}>
-        <AdminView onExit={() => setMode('home')} />
+        <AdminView onExit={() => setAdminOpen(false)} />
       </Suspense>
     )
   }
@@ -114,7 +133,7 @@ export function App() {
               <button
                 type="button"
                 className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
-                onClick={() => setMode('admin')}
+                onClick={() => setAdminOpen(true)}
               >
                 Panel admin
               </button>
@@ -124,7 +143,7 @@ export function App() {
                 type="button"
                 className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
                 aria-label="Volver a elegir rol"
-                onClick={() => setMode('home')}
+                onClick={() => goTo(HOME_SCREEN)}
               >
                 <span aria-hidden="true">‹</span> Roles
               </button>
@@ -169,17 +188,14 @@ export function App() {
                 <button
                   type="button"
                   className="btn btn--role-passenger"
-                  onClick={() => {
-                    setPassengerTab('inicio')
-                    setMode('passenger')
-                  }}
+                  onClick={() => showPassengerTab('inicio')}
                 >
                   Soy pasajero <span aria-hidden="true">→</span>
                 </button>
                 <button
                   type="button"
                   className="btn btn--role-driver"
-                  onClick={() => setMode('driver')}
+                  onClick={() => goTo({ mode: 'driver', tab: 'inicio' })}
                 >
                   Soy motorista <span aria-hidden="true">→</span>
                 </button>
@@ -238,7 +254,7 @@ export function App() {
               nowMs={nowMs}
               favoritas={favoritas}
               onOpenFavorite={handleOpenFavorite}
-              onGoToMap={() => setPassengerTab('mapa')}
+              onGoToMap={() => showPassengerTab('mapa')}
             />
           )}
 
@@ -253,6 +269,7 @@ export function App() {
               nowMs={nowMs}
               selectedStopId={selectedStopId}
               onSelectStop={handleSelectStop}
+              onResetStop={handleResetStop}
               isFav={isFav}
               onToggleFav={handleToggleFav}
               selectedPlace={selectedPlace}
@@ -282,7 +299,7 @@ export function App() {
                 vehicle={vehicle}
                 vehicleStatus={vehicleStatus}
                 onStatusSaved={applyLocalStatus}
-                onBack={() => setMode('home')}
+                onBack={() => goTo(HOME_SCREEN)}
               />
             </Suspense>
           )}
@@ -298,7 +315,7 @@ export function App() {
                 passengerTab === 'inicio' ? 'bottom-nav-btn--active' : ''
               }`}
               aria-current={passengerTab === 'inicio' ? 'page' : undefined}
-              onClick={() => setPassengerTab('inicio')}
+              onClick={() => showPassengerTab('inicio')}
             >
               Inicio
             </button>
@@ -308,7 +325,7 @@ export function App() {
                 passengerTab === 'mapa' ? 'bottom-nav-btn--active' : ''
               }`}
               aria-current={passengerTab === 'mapa' ? 'page' : undefined}
-              onClick={() => setPassengerTab('mapa')}
+              onClick={() => showPassengerTab('mapa')}
             >
               Mapa
             </button>
@@ -318,7 +335,7 @@ export function App() {
                 passengerTab === 'perfil' ? 'bottom-nav-btn--active' : ''
               }`}
               aria-current={passengerTab === 'perfil' ? 'page' : undefined}
-              onClick={() => setPassengerTab('perfil')}
+              onClick={() => showPassengerTab('perfil')}
             >
               Perfil
             </button>
