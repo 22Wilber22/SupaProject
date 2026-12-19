@@ -11,7 +11,8 @@
     "test": "vitest run",
     "carga:preparar": "node scripts/carga/preparar.mjs",
     "carga:correr": "node scripts/carga/correr.mjs",
-    "carga:limpiar": "node scripts/carga/limpiar.mjs"
+    "carga:limpiar": "node scripts/carga/limpiar.mjs",
+    "carga:permisos": "node scripts/carga/permisos-aviso.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.0",
