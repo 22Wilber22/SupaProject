@@ -5,7 +5,10 @@ import { ConnectionNotice } from './components/ConnectionNotice'
 import { ProfileView } from './components/ProfileView'
 
 const DriverView = lazy(() => import('./components/DriverView'))
+// El panel admin va en su propio archivo y solo se pide si Supabase dice que la sesión es admin.
+const AdminView = lazy(() => import('./components/admin/AdminView'))
 import { useFavoritas } from './hooks/useFavoritas'
+import { useIsAdmin } from './hooks/useIsAdmin'
 import { useScreenHistory } from './hooks/useScreenHistory'
 import { useTransitData } from './hooks/useTransitData'
 import { HOME_SCREEN, readTrip, withAppState, type PassengerTab } from './lib/screenHistory'
@@ -48,6 +51,15 @@ export function App() {
   } = useTransitData()
 
   const { favoritas, add, remove, isFav, registrarUso, clear } = useFavoritas()
+  const isAdmin = useIsAdmin()
+
+  // El panel admin no va en el historial: se abre encima de la pantalla actual y al salir se vuelve a ella.
+  const [adminOpen, setAdminOpen] = useState(false)
+
+  // Si la sesión deja de ser admin (p. ej. cerró sesión), se sale del panel.
+  useEffect(() => {
+    if (adminOpen && !isAdmin) setAdminOpen(false)
+  }, [adminOpen, isAdmin])
 
   const isDriverMode = mode === 'driver'
 
@@ -96,6 +108,14 @@ export function App() {
     [isFav, remove, add]
   )
 
+  if (adminOpen && isAdmin) {
+    return (
+      <Suspense fallback={<p className="muted" role="status">Cargando panel...</p>}>
+        <AdminView onExit={() => setAdminOpen(false)} />
+      </Suspense>
+    )
+  }
+
   return (
     <div className={`app-viewport ${isDriverMode ? 'app-viewport--dark' : ''}`}>
       <div className={`app-shell ${mode === 'passenger' ? 'app-shell--with-nav' : ''}`}>
@@ -108,16 +128,27 @@ export function App() {
             </div>
           </div>
 
-          {mode !== 'home' && (
-            <button
-              type="button"
-              className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
-              aria-label="Volver a elegir rol"
-              onClick={() => goTo(HOME_SCREEN)}
-            >
-              <span aria-hidden="true">‹</span> Roles
-            </button>
-          )}
+          <div className="header-actions">
+            {isAdmin && (
+              <button
+                type="button"
+                className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
+                onClick={() => setAdminOpen(true)}
+              >
+                Panel admin
+              </button>
+            )}
+            {mode !== 'home' && (
+              <button
+                type="button"
+                className={`back-link ${isDriverMode ? 'back-link--dark' : ''}`}
+                aria-label="Volver a elegir rol"
+                onClick={() => goTo(HOME_SCREEN)}
+              >
+                <span aria-hidden="true">‹</span> Roles
+              </button>
+            )}
+          </div>
         </header>
 
         <main className="app-main">
