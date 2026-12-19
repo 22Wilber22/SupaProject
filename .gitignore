@@ -4,3 +4,6 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Reportes locales de la prueba de carga
+scripts/carga/resultados/
