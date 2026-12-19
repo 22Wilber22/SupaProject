@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { LIVE_EVENT, liveTopic, parseLivePosition } from '../lib/liveLocation'
 import { readablePlaceName } from '../lib/placeNames'
+import { sanitizeVehicleStatus } from '../lib/transit'
 import { supabase } from '../lib/supabase'
 import type {
   DestinationRow,
@@ -108,7 +109,7 @@ export function useTransitData(): TransitDataState {
         setStops((stopsRes.data as StopRow[] | null) ?? [])
         setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
         setVehicles((vehiclesRes.data as VehicleRow[] | null) ?? [])
-        const savedStatus = (statusRes.data as VehicleStatusRow | null) ?? null
+        const savedStatus = sanitizeVehicleStatus(statusRes.data)
         setVehicleStatus((prev) => (liveAtRef.current >= startedAt ? prev : savedStatus))
         setNowMs(Date.now())
         setLoading(false)

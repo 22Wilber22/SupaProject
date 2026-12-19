@@ -40,11 +40,17 @@ export function resolveDriverInitialRouteId(
   return routes[0]?.id ?? candidateId ?? 1
 }
 
-function friendlyLoginError(message: string): string {
+export function friendlyLoginError(message: string): string {
   if (/invalid login credentials/i.test(message)) return 'Credenciales incorrectas. Revisá tu correo y contraseña.'
   if (/email not confirmed/i.test(message)) return 'Tu correo todavía no está confirmado.'
   if (/fetch|network/i.test(message)) return 'Sin conexión. Probá de nuevo.'
-  return `No se pudo iniciar sesión: ${message}`
+  // No mostramos el texto crudo del servidor: puede revelar detalles internos.
+  return 'No se pudo iniciar sesión. Probá de nuevo.'
+}
+
+export function friendlyTxError(message: string): string {
+  if (/fetch|network/i.test(message)) return 'Sin conexión. No se envió la ubicación; probá de nuevo.'
+  return 'No se pudo enviar la ubicación. Probá de nuevo.'
 }
 
 const SIM_STEP_FRACTION = 0.05

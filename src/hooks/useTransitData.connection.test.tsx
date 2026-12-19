@@ -74,7 +74,7 @@ it.each(['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'])('reconecta después de %s e ig
   act(() => old.status('SUBSCRIBED'))
   expect(state.realtimeState).toBe('connecting')
   act(() => old.update(live({ ...position, lat: 13.9 })))
-  expect(state.vehicleStatus?.lat).toBeUndefined()
+  expect(state.vehicleStatus?.lat).toBeNull()
   act(() => mock.channels[1].status('SUBSCRIBED'))
   expect(state.realtimeState).toBe('subscribed')
 })
@@ -119,7 +119,8 @@ it.each([
 ])('descarta una posición %s', async (_name, payload) => {
   await mount()
   act(() => mock.channels[0].update(live(payload)))
-  expect(state.vehicleStatus).toEqual({ vehicle_id: 1, is_active: true })
+  // La carga inicial pasa por sanitizeVehicleStatus: sin posición, el bus queda inactivo.
+  expect(state.vehicleStatus).toEqual({ vehicle_id: 1, lat: null, lng: null, source: 'gps', is_active: false, updated_at: new Date(0).toISOString() })
 })
 it('la carga inicial no pisa una posición en vivo más nueva', async () => {
   let resolveStatus!: (value: unknown) => void
