@@ -102,6 +102,8 @@ describe('destino del pasajero', () => {
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    // La app recuerda la pantalla en history.state: cada prueba arranca de cero.
+    window.history.replaceState(null, '', '/')
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -200,6 +202,23 @@ describe('destino del pasajero', () => {
     await flush()
 
     expect(container.textContent).toContain('No pudimos buscar ahora. Probá de nuevo.')
+  })
+
+  it('si el destino queda junto a tu parada, dice que llegás caminando', () => {
+    clickButton(container, /Soy pasajero/)
+    clickButton(container, 'Mapa')
+    clickButton(container, 'Lista de paradas')
+    clickButton(container, /^6\s*Parada 6$/)
+    clickButton(container, /¿A dónde vas\?/)
+    const option = Array.from(container.querySelectorAll('[role="option"]')).find((el) =>
+      el.textContent?.includes('Destino 1 cerca Parada 6')
+    ) as HTMLButtonElement | undefined
+    act(() => option?.click())
+
+    const alert = container.querySelector('.alert--warn')
+    expect(alert?.textContent).toContain('Llegás caminando')
+    expect(alert?.textContent).toContain('caminando de Parada 6')
+    expect(container.textContent).not.toContain('Sin combinación válida')
   })
 
   it('avisa que el lugar queda lejos de la ruta en vez de dar un plan falso', async () => {

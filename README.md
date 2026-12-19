@@ -5,7 +5,7 @@ Aplicación web móvil para saber en tiempo real cuándo llega el micro a una pa
 ## Stack y alcance del MVP
 
 - **Frontend:** React 19 + TypeScript + Vite 6 + Leaflet + OpenStreetMap.
-- **Backend:** Supabase (PostgreSQL + Auth + Realtime `postgres_changes`), sin Edge Functions ni servidores intermedios.
+- **Backend:** Supabase (PostgreSQL + Auth + Realtime Broadcast), sin Edge Functions ni servidores intermedios.
 - **Alcance actual:** 1 ruta (`1` sentido), `1` unidad (`Micro 1`), 6 paradas ordenadas y 2 destinos de ejemplo.
 
 ---
@@ -68,13 +68,20 @@ Definidas en [`.env.example`](.env.example):
   - Lectura pública (`anon` y `authenticated`) sobre `routes`, `stops`, `destinations`, `vehicles`, `vehicle_status`.
   - `drivers` solo visible por el propio usuario autenticado (`user_id = auth.uid()`).
   - `UPDATE` permitido únicamente en `(lat, lng, source, is_active)` de `vehicle_status` para el motorista asignado a ese `vehicle_id`.
-- **Realtime:** `vehicle_status` publicada en `supabase_realtime`; el cliente escucha `postgres_changes` (`UPDATE`, `vehicle_id=eq.1`).
+- **Aviso en vivo (Realtime Broadcast):** el motorista publica su posición por REST en el canal privado `vehiculo:<id>` y el pasajero escucha ese canal (`src/lib/liveLocation.ts`, `src/lib/liveApi.ts`). La posición también se guarda en `vehicle_status` cada 6 s y al arrancar o detener. Permisos en [`supabase/aviso-en-vivo.sql`](supabase/aviso-en-vivo.sql): cualquiera escucha, solo el motorista asignado publica. `vehicle_status` sigue en `supabase_realtime` para el panel de flota.
 - **Verificación SQL:** [`supabase/verify.sql`](supabase/verify.sql) prueba roles `anon`, `authenticated` sin permiso y motorista asignado dentro de una subtransacción con rollback automático.
 
 ### Cliente web (`src/`)
 - **Privacidad del pasajero:** no existe tabla de pasajeros; si el usuario toca «Usar mi ubicación», las coordenadas se calculan en memoria y jamás se envían a Supabase.
 - **Favoritas locales:** `useFavoritas` guarda en `localStorage` bajo la clave `cf_favoritas` (`{ stop_id, route_id, added_at, uses }`).
 - **Cálculo de llegada y caducidad (`src/lib/transit.ts`):** proyección sobre `routes.path` + Haversine. Si `is_active = false` o pasan más de **35 s** (`30 s` + `5 s` de margen) desde `updated_at`, la UI muestra **`Sin estimación`**.
+
+### Panel admin
+- **Para qué:** crear y editar rutas (nombre, sentido, trazado) y sus paradas sobre un mapa.
+- **Cómo se entra:** «Soy motorista» › iniciar sesión con una cuenta admin. Si Supabase confirma que la cuenta es admin (`is_admin()`), aparece el botón «Panel admin» arriba. A nadie más se le muestra el botón ni se le descarga la pantalla del panel.
+- **SQL:** [`supabase/admin-panel.sql`](supabase/admin-panel.sql) agrega `admins`, `is_admin()`, la RLS de escritura y las funciones `admin_guardar_ruta` / `admin_borrar_ruta`. Se aplica a mano en el SQL Editor, después de `schema.sql`. [`supabase/admin-panel-verify.sql`](supabase/admin-panel-verify.sql) lo prueba con rollback.
+- **Dar de alta un admin:** crear el usuario en Authentication > Users y luego `insert into public.admins (user_id) values ('<UUID>');`.
+- **Seguridad:** el panel no tiene dirección propia. Solo una cuenta en `admins` puede escribir (lo decide la RLS en Supabase, no el navegador). Los datos viajan como parámetros a funciones SQL sin SQL dinámico; el servidor valida nombres (1 a 80 letras), coordenadas dentro de El Salvador y topes de tamaño. Los nombres se pintan como texto, nunca como HTML.
 
 ---
 

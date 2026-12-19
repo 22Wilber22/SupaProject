@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { RealtimeChannel } from '@supabase/supabase-js'
+import { LIVE_EVENT, liveTopic, parseLivePosition } from '../lib/liveLocation'
 import { readablePlaceName } from '../lib/placeNames'
+import { sanitizeVehicleStatus } from '../lib/transit'
 import { supabase } from '../lib/supabase'
-import { sanitizeVehicleStatus } from '../lib/vehicleStatus'
 import type {
   DestinationRow,
   RouteRow,
@@ -42,6 +44,8 @@ export function useTransitData(): TransitDataState {
   const [vehicleStatus, setVehicleStatus] = useState<VehicleStatusRow | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [reloadNonce, setReloadNonce] = useState(0)
+  // Hora (ms) de la última posición en vivo aplicada: la carga inicial no la pisa con una más vieja.
+  const liveAtRef = useRef(0)
 
   const reload = useCallback(() => {
     setReloadNonce((n) => n + 1)
@@ -65,6 +69,7 @@ export function useTransitData(): TransitDataState {
     const timeout = window.setTimeout(() => controller.abort(), 15000)
 
     async function loadInitial() {
+      const startedAt = Date.now()
       setLoading(true)
       setError(null)
 
@@ -104,7 +109,8 @@ export function useTransitData(): TransitDataState {
         setStops((stopsRes.data as StopRow[] | null) ?? [])
         setDestinations((destinationsRes.data as DestinationRow[] | null) ?? [])
         setVehicles((vehiclesRes.data as VehicleRow[] | null) ?? [])
-        setVehicleStatus(sanitizeVehicleStatus(statusRes.data))
+        const savedStatus = sanitizeVehicleStatus(statusRes.data)
+        setVehicleStatus((prev) => (liveAtRef.current >= startedAt ? prev : savedStatus))
         setNowMs(Date.now())
         setLoading(false)
       } catch {
@@ -132,38 +138,44 @@ export function useTransitData(): TransitDataState {
       if (active) setRealtimeState('error')
     }, 15000)
 
-    const channel = supabase
-      .channel(`vehicle-status-${DEFAULT_VEHICLE_ID}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'vehicle_status',
-          filter: `vehicle_id=eq.${DEFAULT_VEHICLE_ID}`,
-        },
-        (payload) => {
+    let channel: RealtimeChannel | null = null
+
+    // Aviso en vivo por Broadcast: canal privado del bus, solo lectura para el pasajero.
+    async function subscribeLive() {
+      try {
+        await supabase.realtime.setAuth()
+      } catch {
+        // Sin token nuevo igual se intenta: si no autoriza, el canal avisa con CHANNEL_ERROR.
+      }
+      if (!active) return
+      channel = supabase
+        .channel(liveTopic(DEFAULT_VEHICLE_ID), { config: { private: true } })
+        .on('broadcast', { event: LIVE_EVENT }, (message) => {
           if (!active) return
-          const next = sanitizeVehicleStatus(payload.new)
+          const receivedAt = Date.now()
+          const next = parseLivePosition(message.payload, DEFAULT_VEHICLE_ID, receivedAt)
           if (!next) return
+          liveAtRef.current = receivedAt
           setVehicleStatus(next)
-          setNowMs(Date.now())
-        }
-      )
-      .subscribe((status) => {
-        if (!active) return
-        window.clearTimeout(timeout)
-        if (status === 'SUBSCRIBED') {
-          setRealtimeState('subscribed')
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          setRealtimeState('error')
-        }
-      })
+          setNowMs(receivedAt)
+        })
+        .subscribe((status) => {
+          if (!active) return
+          window.clearTimeout(timeout)
+          if (status === 'SUBSCRIBED') {
+            setRealtimeState('subscribed')
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            setRealtimeState('error')
+          }
+        })
+    }
+
+    void subscribeLive()
 
     return () => {
       active = false
       window.clearTimeout(timeout)
-      void supabase.removeChannel(channel)
+      if (channel) void supabase.removeChannel(channel)
     }
   }, [reloadNonce])
 

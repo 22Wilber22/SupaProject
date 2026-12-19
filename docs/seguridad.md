@@ -23,7 +23,7 @@ Nada de esto se aplicó en Supabase: cada cambio de base de datos espera el vist
 | # | Severidad | Hallazgo | Arreglo |
 |---|-----------|----------|---------|
 | 1 | Media | Protección contra contraseñas filtradas apagada (aviso del asesor de Supabase). | Encenderla a mano (ver abajo). |
-| 2 | Media | `vehicle_status` aceptaba cualquier coordenada (fuera del país, NaN, Infinity, lat sin lng). | `supabase/seguridad.sql` (CHECK) + `src/lib/vehicleStatus.ts` valida antes de mostrar. |
+| 2 | Media | `vehicle_status` aceptaba cualquier coordenada (fuera del país, NaN, Infinity, lat sin lng). | `supabase/seguridad.sql` (CHECK) + `src/lib/liveLocation.ts` (en vivo) y `sanitizeVehicleStatus` de `src/lib/transit.ts` (carga inicial) validan antes de mostrar. |
 | 3 | Media | Panel de flota (PR #28): un motorista con GPS falso puede inventar vueltas. | En la rama del PR #28: el trigger ignora saltos imposibles (más de 120 km/h). |
 | 4 | Baja | anon y authenticated tenían TRIGGER y REFERENCES sobre las tablas públicas. | `supabase/seguridad.sql` los quita. |
 | 5 | Baja | Sin cabeceras de seguridad en Vercel. | `vercel.json`: anti-iframe, nosniff, Referrer-Policy, Permissions-Policy y CSP en modo aviso. |

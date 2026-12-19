@@ -147,6 +147,12 @@ dd {
   color: var(--color-accent);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .home-screen {
   flex: 1;
   display: flex;
@@ -1252,4 +1258,213 @@ input:focus-visible {
   color: var(--color-muted);
   font-size: 0.9rem;
   font-weight: 600;
+}
+
+/* ---------- Panel admin (solo cuentas admin) ---------- */
+
+.admin-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: 10px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-shell .page-title {
+  font-size: 1.3rem;
+}
+
+.admin-login {
+  max-width: 420px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.admin-layout {
+  display: grid;
+  gap: 18px;
+}
+
+@media (min-width: 900px) {
+  .admin-layout {
+    grid-template-columns: 300px 1fr;
+    align-items: start;
+  }
+
+  .admin-sidebar {
+    position: sticky;
+    top: 12px;
+  }
+}
+
+.admin-route-list,
+.admin-stops,
+.admin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-list {
+  gap: 2px;
+}
+
+.admin-route-item {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.admin-route-item span {
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+.admin-route-item--active {
+  border-color: var(--color-primary);
+  background: var(--color-chip);
+}
+
+.admin-editor {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.admin-fields {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .admin-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.admin-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.admin-mode {
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+  border: 1.5px solid transparent;
+}
+
+.admin-mode--active {
+  background: var(--color-chip);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-btn-sm {
+  padding: 10px 14px;
+  font-size: 0.85rem;
+}
+
+.admin-btn-danger {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+.admin-map-shell {
+  height: min(62vh, 560px);
+  min-height: 320px;
+}
+
+.admin-map-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.admin-map-canvas--trazado,
+.admin-map-canvas--paradas {
+  cursor: crosshair;
+}
+
+.admin-map-canvas .leaflet-tile-pane {
+  filter: saturate(0.45) brightness(1.03);
+}
+
+.admin-vertex {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 3px solid var(--color-primary);
+  cursor: grab;
+}
+
+.admin-stop {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.85rem;
+  background: var(--color-accent);
+  color: var(--color-night);
+  border: 3px solid var(--color-night);
+}
+
+.admin-stop--selected {
+  background: var(--color-primary);
+  color: var(--color-surface);
+  box-shadow: 0 0 0 5px rgba(var(--color-primary-rgb), 0.3);
+}
+
+.admin-stop-row {
+  display: grid;
+  grid-template-columns: 30px 1fr 44px 44px 44px;
+  gap: 6px;
+  align-items: center;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.admin-stop-row--selected {
+  background: var(--color-chip);
+}
+
+.admin-stop-num {
+  font-weight: 800;
+  text-align: center;
+  color: var(--color-primary);
+}
+
+.admin-stop-name input {
+  padding: 9px 10px;
+}
+
+.admin-icon-btn {
+  min-width: 44px;
+  padding: 0;
+  font-size: 1rem;
 }
