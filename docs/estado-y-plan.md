@@ -24,7 +24,7 @@ Para correr tests sin `.env.local`:
 `VITE_SUPABASE_URL=https://demo.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=pk-demo npm test`.
 Para probar SQL: `supabase/pruebas/README.md` (Postgres local con un auth simulado).
 
-## Qué hay en `main` (5d39f42, merge del PR #26)
+## Qué hay en `main` (420f94a, merge del PR #32)
 
 - Pasajero: Inicio con favoritas, mapa (Leaflet + OSM), parada con «cuánto falta», «¿A dónde
   vas?» con búsqueda de cualquier destino (Nominatim, caminata máx. 800 m), planificador con
@@ -34,6 +34,9 @@ Para probar SQL: `supabase/pruebas/README.md` (Postgres local con un auth simula
 - Panel admin (escondido): crear y editar rutas y paradas en el mapa. Solo aparece si
   `is_admin()` dice que sí; en producción no aparece porque `admin-panel.sql` no está aplicado.
 - Prueba de carga (`scripts/carga`, ver `docs/prueba-carga.md`).
+- Trayecto GPS del motorista (PR #32): con GPS, guarda un punto cada 3 s en `vehicle_trail`
+  (cola en memoria, lotes, reintento), pantalla encendida, un GPS sin señal no apaga nada.
+  `npm run paradas` saca paradas candidatas de un CSV o GPX. Guía: `docs/grabar-trayecto.md`.
 
 Limitación importante de la app del pasajero: sigue un solo bus y una sola ruta
 (`DEFAULT_VEHICLE_ID = 1`, `route = routes[0]` en `src/hooks/useTransitData.ts`) y **carga las
@@ -46,22 +49,19 @@ filtrar las paradas por la ruta del pasajero, o se mezclan.
 | --- | --- | --- |
 | `schema.sql` | Aplicado | Tablas, RLS, semilla de la ruta demo |
 | `aviso-en-vivo.sql` | Aplicado | Permisos de Broadcast por bus |
-| `trayecto-102.sql` (PR #32) | **Sin aplicar** | Tabla `vehicle_trail`, Ruta 102 (id 2, solo trazado), Micro 2 a la 102 |
+| `trayecto-102.sql` | Aplicado 2026-12-23 | Tabla `vehicle_trail`, Ruta 102 (id 2, solo trazado), Micro 2 a la 102 |
 | `seguridad.sql` (PR #31) | **Sin aplicar** | CHECK de coordenadas en `vehicle_status`, quita TRIGGER/REFERENCES |
 | `admin-panel.sql` | **Sin aplicar** | Tabla `admins`, `is_admin()`, ids automáticos, funciones del panel |
 | `panel-flota.sql` (PR #28) | **Sin aplicar** | Empresas, vueltas, última posición para el panel de flota |
 | `seed-ruta-102.sql` | No aplicar | Reemplaza la ruta 1 y todos los destinos; superado por `trayecto-102.sql` |
 
-En producción hoy: ruta 1 «Ruta demo» (6 paradas), vehículos 1 y 2 en la ruta 1,
-motoristas en ambos (`motorista2@demo.sv` en el vehículo 2).
+En producción hoy: ruta 1 «Ruta demo» (6 paradas) con el Micro 1, ruta 2 «Ruta 102» (solo
+trazado, sin paradas) con el Micro 2 (`motorista2@demo.sv`). `vehicle_trail` con RLS: solo el
+motorista asignado inserta; anon y motoristas no leen (verificado en producción con una
+transacción que se deshizo).
 
 ## PRs abiertos
 
-- **#32 `feat/trayecto-motorista`**: el modo motorista guarda el trayecto GPS en `vehicle_trail`
-  (cola en memoria, lotes, reintento sin duplicados), pantalla encendida con Wake Lock, un GPS
-  sin señal ya no apaga la transmisión. Script `npm run paradas` para sacar paradas candidatas
-  de un CSV o GPX. Guía: `docs/grabar-trayecto.md`. Mergear y aplicar `trayecto-102.sql`
-  (el orden da igual: sin el SQL los puntos quedan «por subir»).
 - **#31 `fix/seguridad-auditoria`**: `seguridad.sql`, cabeceras en `vercel.json`, informe en
   `docs/seguridad.md`. Choca con #28 solo en `vercel.json` (juntar `rewrites` y `headers`).
 - **#28 `feat/panel-flota`**: panel de flota en `/flota` (mapa en vivo, vueltas, cuenta de
@@ -70,11 +70,11 @@ motoristas en ambos (`motorista2@demo.sv` en el vehículo 2).
 - **#23 `claude/project-thread-old63s`**: búsqueda de destino en el mapa del 16-12. Parece
   superado por #24 (ya en `main`); revisar con el dueño y cerrar si es así.
 
-Ninguno de los cuatro toca los mismos archivos que #32.
+Ninguno toca los archivos que trajo #32. Respaldo antes de #32: `respaldo/antes-de-pr32` (5d39f42).
 
 ## Orden sugerido (cada paso con el sí del dueño)
 
-1. #32: respaldo `respaldo/antes-de-pr32`, merge, aplicar `trayecto-102.sql`. Grabar la 102
+1. Hecho el 2026-12-23: #32 mergeado y `trayecto-102.sql` aplicado. Falta grabar la 102
    (`docs/grabar-trayecto.md`) y sacar las paradas.
 2. #31: respaldo, merge, aplicar `seguridad.sql`.
 3. `admin-panel.sql` y luego insertar el UUID del dueño en `public.admins`. Volver a correr
