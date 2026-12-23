@@ -172,3 +172,34 @@ export function aGeoJson(paradas) {
     })),
   }
 }
+
+const MAX_ROUTE_ID = 32767
+
+/**
+ * INSERT para public.stop_candidates (supabase/paradas-candidatas.sql). Solo lleva números,
+ * fechas ISO y valores fijos: nada del archivo de entrada va como texto en el SQL.
+ */
+export function aSqlCandidatas(paradas, routeId, source = 'trayecto') {
+  if (!Number.isInteger(routeId) || routeId <= 0 || routeId > MAX_ROUTE_ID) {
+    throw new Error('El id de ruta debe ser un entero entre 1 y 32767')
+  }
+  if (source !== 'trayecto' && source !== 'gpx') throw new Error('Origen inválido')
+  if (paradas.length === 0) return '-- No hay paradas candidatas para cargar.\n'
+  const filas = paradas.map((p) => {
+    const lat = Number(p.lat)
+    const lng = Number(p.lng)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('Coordenada inválida')
+    const veces = Math.max(1, Math.round(Number(p.veces) || 1))
+    const seg = Math.max(0, Math.round(Number(p.segundosPromedio) || 0))
+    const t = Date.parse(p.primeraLlegada)
+    const llegada = Number.isFinite(t) ? `'${new Date(t).toISOString()}'` : 'null'
+    const kind = p.tipo === 'terminal o descanso' ? 'terminal' : 'parada'
+    return `  (${routeId}, ${lat.toFixed(6)}, ${lng.toFixed(6)}, ${veces}, ${seg}, ${llegada}, '${kind}', '${source}')`
+  })
+  return (
+    'insert into public.stop_candidates\n' +
+    '  (route_id, lat, lng, visits, avg_seconds, first_seen_at, kind, source)\nvalues\n' +
+    filas.join(',\n') +
+    ';\n'
+  )
+}
