@@ -1,0 +1,101 @@
+# Estado y plan de ¿Cuánto Falta? (traspaso)
+
+Última actualización: 2026-12-23. Escrito para que cualquier persona o agente pueda seguir sin
+contexto previo. Actualizarlo al terminar cada paso.
+
+- Producción: https://cuantofalta-seven.vercel.app (Vercel despliega `main`).
+- Base: un proyecto de Supabase (Postgres + Auth + Realtime Broadcast). Las llaves públicas van
+  en `.env.local` (ver `.env.example`); nunca `service_role` ni contraseñas en el repo.
+
+## Reglas de trabajo del dueño (siempre)
+
+1. Nunca commitear ni pushear a `main`. Todo va en una rama (`feat/...`, `fix/...`) con PR.
+2. Antes de cada merge a `main`, crear y subir `respaldo/antes-de-pr<N>` con el `main` actual.
+   No borrar respaldos viejos.
+3. Build y tests en verde antes de mergear (`npm run build`, `npm test`).
+4. Un commit por función terminada, mensaje en presente (`feat:`, `fix:`, `docs:`...).
+5. Seguridad como requisito en todo cambio: consultas parametrizadas, nada de SQL armado con
+   texto del usuario, RLS en cada tabla, sin mostrar el texto crudo de errores al usuario.
+6. **No tocar Supabase de producción (esquema, RLS, datos, ajustes) sin el sí del dueño.** Los
+   SQL quedan en `supabase/` como archivos; los aplica él en el SQL Editor.
+7. El merge lo hace el dueño o se hace solo con su sí.
+
+Para correr tests sin `.env.local`:
+`VITE_SUPABASE_URL=https://demo.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=pk-demo npm test`.
+Para probar SQL: `supabase/pruebas/README.md` (Postgres local con un auth simulado).
+
+## Qué hay en `main` (5d39f42, merge del PR #26)
+
+- Pasajero: Inicio con favoritas, mapa (Leaflet + OSM), parada con «cuánto falta», «¿A dónde
+  vas?» con búsqueda de cualquier destino (Nominatim, caminata máx. 800 m), planificador con
+  transbordos sobre 3 rutas de prueba (`?rutas=prueba`), historial, PWA básica, accesibilidad.
+- Motorista: login, ruta asignada, compartir GPS o simulador. La posición va en vivo por
+  Realtime Broadcast al canal privado `vehiculo:<id>` y se guarda cada 6 s en `vehicle_status`.
+- Panel admin (escondido): crear y editar rutas y paradas en el mapa. Solo aparece si
+  `is_admin()` dice que sí; en producción no aparece porque `admin-panel.sql` no está aplicado.
+- Prueba de carga (`scripts/carga`, ver `docs/prueba-carga.md`).
+
+Limitación importante de la app del pasajero: sigue un solo bus y una sola ruta
+(`DEFAULT_VEHICLE_ID = 1`, `route = routes[0]` en `src/hooks/useTransitData.ts`) y **carga las
+paradas de todas las rutas sin filtrar por ruta**. Antes de cargar paradas de una segunda ruta,
+filtrar las paradas por la ruta del pasajero, o se mezclan.
+
+## SQL en producción (revisado en solo lectura el 2026-12-23)
+
+| Archivo | Estado | Qué hace |
+| --- | --- | --- |
+| `schema.sql` | Aplicado | Tablas, RLS, semilla de la ruta demo |
+| `aviso-en-vivo.sql` | Aplicado | Permisos de Broadcast por bus |
+| `trayecto-102.sql` (PR #32) | **Sin aplicar** | Tabla `vehicle_trail`, Ruta 102 (id 2, solo trazado), Micro 2 a la 102 |
+| `seguridad.sql` (PR #31) | **Sin aplicar** | CHECK de coordenadas en `vehicle_status`, quita TRIGGER/REFERENCES |
+| `admin-panel.sql` | **Sin aplicar** | Tabla `admins`, `is_admin()`, ids automáticos, funciones del panel |
+| `panel-flota.sql` (PR #28) | **Sin aplicar** | Empresas, vueltas, última posición para el panel de flota |
+| `seed-ruta-102.sql` | No aplicar | Reemplaza la ruta 1 y todos los destinos; superado por `trayecto-102.sql` |
+
+En producción hoy: ruta 1 «Ruta demo» (6 paradas), vehículos 1 y 2 en la ruta 1,
+motoristas en ambos (`motorista2@demo.sv` en el vehículo 2).
+
+## PRs abiertos
+
+- **#32 `feat/trayecto-motorista`**: el modo motorista guarda el trayecto GPS en `vehicle_trail`
+  (cola en memoria, lotes, reintento sin duplicados), pantalla encendida con Wake Lock, un GPS
+  sin señal ya no apaga la transmisión. Script `npm run paradas` para sacar paradas candidatas
+  de un CSV o GPX. Guía: `docs/grabar-trayecto.md`. Mergear y aplicar `trayecto-102.sql`
+  (el orden da igual: sin el SQL los puntos quedan «por subir»).
+- **#31 `fix/seguridad-auditoria`**: `seguridad.sql`, cabeceras en `vercel.json`, informe en
+  `docs/seguridad.md`. Choca con #28 solo en `vercel.json` (juntar `rewrites` y `headers`).
+- **#28 `feat/panel-flota`**: panel de flota en `/flota` (mapa en vivo, vueltas, cuenta de
+  empresa) + `panel-flota.sql`. Base vieja (a25acf9): conviene traer `main` antes de mergear.
+  Vuelta = ida y regreso entre terminales (primera y última parada de la ruta), por confirmar.
+- **#23 `claude/project-thread-old63s`**: búsqueda de destino en el mapa del 16-12. Parece
+  superado por #24 (ya en `main`); revisar con el dueño y cerrar si es así.
+
+Ninguno de los cuatro toca los mismos archivos que #32.
+
+## Orden sugerido (cada paso con el sí del dueño)
+
+1. #32: respaldo `respaldo/antes-de-pr32`, merge, aplicar `trayecto-102.sql`. Grabar la 102
+   (`docs/grabar-trayecto.md`) y sacar las paradas.
+2. #31: respaldo, merge, aplicar `seguridad.sql`.
+3. `admin-panel.sql` y luego insertar el UUID del dueño en `public.admins`. Volver a correr
+   `trayecto-102.sql` para que se cree la lectura del trayecto para admins.
+4. #28: traer `main`, juntar `vercel.json` con lo de #31, respaldo, merge, aplicar
+   `panel-flota.sql` y dar de alta la empresa (paso 6 del archivo).
+
+Ajustes manuales pendientes en el panel de Supabase (de `docs/seguridad.md` en #31):
+protección de contraseñas filtradas, cerrar el registro abierto, revisar el acceso público de
+Realtime.
+
+## Siguientes pasos de producto
+
+1. Con el trayecto grabado: confirmar paradas reales de la 102 (script + notas o fotos).
+2. App del pasajero con varias rutas y varios buses (filtrar paradas por ruta, elegir ruta,
+   seguir el bus de esa ruta).
+3. Cargar la 102 con sus paradas reales y probar con dos celulares.
+4. Paradas sugeridas desde el GPS de los motoristas (reusar `scripts/paradas/detectar.mjs`).
+
+## Datos sueltos
+
+- Nominatim rechaza el navegador y el shell de la nube; probar la búsqueda desde un celular.
+- El shell de la nube no alcanza la URL de producción; usar un navegador.
+- Bitácora de la primera noche de trabajo: `NOCHE.md`.
