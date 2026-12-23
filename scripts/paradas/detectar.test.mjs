@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aGeoJson, distanciaM, leerCsv, leerGpx, sacarParadas } from './detectar.mjs'
+import { aGeoJson, aSqlCandidatas, distanciaM, leerCsv, leerGpx, sacarParadas } from './detectar.mjs'
 
 const T0 = Date.parse('2026-12-23T14:00:00Z')
 const A = { lat: 13.695238, lng: -89.200547 }
@@ -102,5 +102,34 @@ describe('lectura', () => {
   it('arma GeoJSON con lng, lat', () => {
     const g = aGeoJson([{ n: 1, lat: 13.69, lng: -89.21, veces: 1, segundosPromedio: 30, tipo: 'x', primeraLlegada: 'y' }])
     expect(g.features[0].geometry.coordinates).toEqual([-89.21, 13.69])
+  })
+})
+
+describe('aSqlCandidatas', () => {
+  const paradas = [
+    { n: 1, lat: 13.6952321, lng: -89.2005449, veces: 2, segundosPromedio: 44.6, primeraLlegada: '2026-12-23T14:00:00.000Z', tipo: 'parada o semáforo' },
+    { n: 2, lat: 13.68229, lng: -89.24227, veces: 1, segundosPromedio: 420, primeraLlegada: 'x', tipo: 'terminal o descanso' },
+  ]
+
+  it('arma el INSERT para la tabla de prueba', () => {
+    expect(aSqlCandidatas(paradas, 2)).toBe(
+      'insert into public.stop_candidates\n' +
+      '  (route_id, lat, lng, visits, avg_seconds, first_seen_at, kind, source)\nvalues\n' +
+      "  (2, 13.695232, -89.200545, 2, 45, '2026-12-23T14:00:00.000Z', 'parada', 'trayecto'),\n" +
+      "  (2, 13.682290, -89.242270, 1, 420, null, 'terminal', 'trayecto');\n"
+    )
+  })
+
+  it.each([0, -1, 1.5, 40000, NaN])('rechaza el id de ruta %s', (id) => {
+    expect(() => aSqlCandidatas(paradas, id)).toThrow('id de ruta')
+  })
+
+  it('no mete texto del archivo en el SQL', () => {
+    const malo = [{ ...paradas[0], lat: "13.7'); drop table stops; --" }]
+    expect(() => aSqlCandidatas(malo, 2)).toThrow('Coordenada inválida')
+  })
+
+  it('sin paradas devuelve un comentario', () => {
+    expect(aSqlCandidatas([], 2)).toMatch(/^--/)
   })
 })

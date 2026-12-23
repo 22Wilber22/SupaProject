@@ -186,16 +186,31 @@ export function useTransitData(): TransitDataState {
     ...destination, name: readablePlaceName(destination.name, `Destino ${destination.id}`),
   })), [destinations])
 
+  // El pasajero sigue un solo bus: su ruta es la de ese bus, y solo ve las paradas de esa ruta.
+  // Así una ruta nueva (p. ej. la 102 del motorista de prueba) no mezcla sus paradas.
+  const vehicle = useMemo(
+    () => vehicles.find((v) => v.id === DEFAULT_VEHICLE_ID) ?? vehicles[0] ?? null,
+    [vehicles]
+  )
+  const route = useMemo(
+    () => (vehicle ? routes.find((r) => r.id === vehicle.route_id) : undefined) ?? routes[0] ?? null,
+    [routes, vehicle]
+  )
+  const routeStops = useMemo(
+    () => (route ? namedStops.filter((stop) => stop.route_id === route.id) : namedStops),
+    [namedStops, route]
+  )
+
   return {
     loading,
     error,
     realtimeState,
     routes,
-    route: routes[0] ?? null,
-    stops: namedStops,
+    route,
+    stops: routeStops,
     destinations: namedDestinations,
     vehicles,
-    vehicle: vehicles[0] ?? null,
+    vehicle,
     vehicleStatus,
     nowMs,
     reload,
