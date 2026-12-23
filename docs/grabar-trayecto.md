@@ -37,17 +37,34 @@ pierden mientras no se cierre la página, pero tampoco se guardan.
 
 ## Después: sacar las paradas
 
+Las paradas no van directo a la tabla real: primero pasan por la tabla de prueba
+`stop_candidates` (`supabase/paradas-candidatas.sql`, aplicarlo una vez con el sí del dueño).
+
 1. En el SQL Editor correr la consulta de la sección **EXPORTAR** de
    `supabase/trayecto-102.sql` (cambiar la fecha) y descargar el resultado como CSV.
-2. Correr:
+2. Ver las candidatas en la terminal y en un mapa:
    ```bash
    npm run paradas -- trayecto.csv --geojson paradas.geojson
    ```
    Opciones: `--radio 30` (metros), `--min-seg 15` (segundos quieto), `--juntar 40` (metros
    para juntar dos detenciones en una parada), `--precision-max 50` (descarta puntos peores).
-3. Abrir `paradas.geojson` en https://geojson.io para verlas en el mapa y compararlas con las
-   notas o fotos. Las marcadas «terminal o descanso» son detenciones de más de 5 minutos.
-4. Con las paradas confirmadas, cargarlas desde el panel admin o con un SQL revisado.
+   `paradas.geojson` se abre en https://geojson.io. Las marcadas «terminal o descanso» son
+   detenciones de más de 5 minutos.
+3. Mandarlas a la tabla de prueba (2 = id de la Ruta 102):
+   ```bash
+   npm run paradas -- trayecto.csv --sql 2 > candidatas.sql
+   ```
+   y pegar `candidatas.sql` en el SQL Editor. Quedan como `pendiente`.
+4. Revisarlas en el mapa con la consulta **MAPA** de `supabase/paradas-candidatas.sql` (da un
+   GeoJSON con el id de cada una) y compararlas con las notas o fotos.
+5. Marcar cada una con los `update` de la sección **REVISAR**: `confirmada` con su nombre, o
+   `descartada` (semáforos, tráfico).
+6. Pasar las confirmadas a la tabla real:
+   ```sql
+   select public.cargar_paradas_confirmadas(2::smallint);
+   ```
+   Las ordena según el trazado de la ruta, les pone su número de parada y marca las candidatas
+   como `cargada`. Se puede repetir: solo carga las confirmadas nuevas.
 
 ## Respaldo: grabar con una app de GPS
 
