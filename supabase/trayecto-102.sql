@@ -8,8 +8,10 @@
 --        si existe public.is_admin() (admin-panel.sql).
 --      * Coordenadas dentro de El Salvador, precisión y velocidad con topes, hora del punto
 --        entre hace 1 día y dentro de 10 minutos.
---   2. Ruta 102 como ruta nueva (id 2) con su trazado y 8 paradas (ids 7..14), copiados de
---      seed-ruta-102.sql. NO toca la ruta 1, sus paradas ni los destinos.
+--   2. Ruta 102 como ruta nueva (id 2), solo con su trazado (copiado de seed-ruta-102.sql).
+--      SIN paradas: las paradas reales salen del trayecto que se grabe. La app del pasajero
+--      sigue mostrando la ruta 1 con sus paradas y el Micro 1; nada cambia para ellos.
+--      NO toca la ruta 1, sus paradas ni los destinos.
 --   3. Pasa el vehículo 2 («Micro 2 (prueba)», de motorista2@demo.sv) a la ruta 102.
 --
 -- Se puede correr más de una vez. Aplicar en el SQL Editor de Supabase.
@@ -37,9 +39,6 @@ begin
   end if;
   if exists (select 1 from public.routes where id = 2 and name <> 'Ruta 102') then
     raise exception 'El id de ruta 2 ya lo usa otra ruta';
-  end if;
-  if exists (select 1 from public.stops where id between 7 and 14 and route_id <> 2) then
-    raise exception 'Los ids de parada 7..14 ya los usa otra ruta';
   end if;
 end;
 $check$;
@@ -105,10 +104,12 @@ end;
 $admin$;
 
 -- =============================================================================
--- 2. RUTA 102 (ruta nueva, id 2)
+-- 2. RUTA 102 (ruta nueva, id 2, sin paradas)
 -- =============================================================================
--- Trazado y paradas INFERIDOS, sin validación de campo: ver fuentes en seed-ruta-102.sql.
--- El trayecto que grabe el motorista sirve justamente para corregirlos.
+-- Trazado INFERIDO, sin validación de campo: ver fuentes en seed-ruta-102.sql.
+-- Sin paradas a propósito: la app del pasajero (versión actual de main) junta las paradas
+-- de todas las rutas, así que cargar paradas de la 102 las mezclaría con las de la ruta 1.
+-- El trayecto que grabe el motorista sirve para sacar las paradas reales.
 
 insert into public.routes (id, name, direction, path)
 values (
@@ -140,29 +141,14 @@ values (
 )
 on conflict (id) do nothing;
 
-insert into public.stops (id, route_id, seq, name, lat, lng) values
-  (7, 2, 1, 'Cementerio de Los Ilustres', 13.695238, -89.200547),
-  (8, 2, 2, '29 Avenida Sur y 12 Calle Poniente', 13.694071, -89.207276),
-  (9, 2, 3, 'Bulevar Venezuela y 41 Avenida Sur', 13.691840, -89.211906),
-  (10, 2, 4, 'Terminal de Occidente', 13.692990, -89.219309),
-  (11, 2, 5, 'Instituto Técnico Industrial', 13.693613, -89.222297),
-  (12, 2, 6, 'Alameda Araujo y Bulevar Venezuela', 13.692526, -89.228794),
-  (13, 2, 7, 'Feria Internacional', 13.686448, -89.236951),
-  (14, 2, 8, 'La Ceiba de Guadalupe', 13.682290, -89.242270)
-on conflict (id) do nothing;
 
--- Si admin-panel.sql ya puso ids automáticos, que la secuencia arranque después de estos.
+-- Si admin-panel.sql ya puso ids automáticos, que la secuencia arranque después de este.
 do $ids$
 declare
-  seq_name text;
+  seq_name text := pg_get_serial_sequence('public.routes', 'id');
 begin
-  seq_name := pg_get_serial_sequence('public.routes', 'id');
   if seq_name is not null then
     perform setval(seq_name, greatest((select max(id) from public.routes), 1));
-  end if;
-  seq_name := pg_get_serial_sequence('public.stops', 'id');
-  if seq_name is not null then
-    perform setval(seq_name, greatest((select max(id) from public.stops), 1));
   end if;
 end;
 $ids$;
@@ -182,7 +168,7 @@ commit;
 -- VERIFICAR (correr aparte)
 -- =============================================================================
 /*
-select v.id, v.public_label, r.name, (select count(*) from public.stops s where s.route_id = r.id) as paradas
+select v.id, v.public_label, r.name, jsonb_array_length(r.path) as puntos_trazado
 from public.vehicles v join public.routes r on r.id = v.route_id order by v.id;
 
 select polname, polcmd, polroles::regrole[] from pg_policy
@@ -207,7 +193,6 @@ order by recorded_at;
 /*
 begin;
 update public.vehicles set route_id = 1 where id = 2;
-delete from public.stops where route_id = 2;
 delete from public.routes where id = 2;
 drop table if exists public.vehicle_trail;
 commit;
