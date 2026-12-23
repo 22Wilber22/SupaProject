@@ -4,6 +4,14 @@ import { supabase } from '../lib/supabase'
 import { interpolatePointAtFraction } from '../lib/transit'
 import { shouldPersist, type LivePosition, type PersistState } from '../lib/liveLocation'
 import { publishLivePosition } from '../lib/liveApi'
+import {
+  createTrailRecorder,
+  makeTrailPoint,
+  TRAIL_FLUSH_MS,
+  type TrailRecorder,
+  type TrailStats,
+} from '../lib/trail'
+import { sendTrailPoints } from '../lib/trailApi'
 import type {
   DriverRow,
   LocationSource,
@@ -51,6 +59,22 @@ export function friendlyLoginError(message: string): string {
 export function friendlyTxError(message: string): string {
   if (/fetch|network/i.test(message)) return 'Sin conexión. No se envió la ubicación; probá de nuevo.'
   return 'No se pudo enviar la ubicación. Probá de nuevo.'
+}
+
+/** Mensaje para el motorista según el error de GPS. Nunca el texto crudo del navegador. */
+export function friendlyGpsError(code: number): { message: string; stop: boolean } {
+  if (code === 1) {
+    return {
+      message: 'Sin permiso de ubicación. Activalo para esta página en tu navegador y volvé a tocar Compartir ubicación.',
+      stop: true,
+    }
+  }
+  // 2 = sin señal, 3 = tardó mucho: el GPS sigue intentando solo, no se apaga.
+  return { message: 'Buscando señal de GPS... Seguí con la app abierta y la pantalla encendida.', stop: false }
+}
+
+interface WakeLockHandle {
+  release(): Promise<void>
 }
 
 const SIM_STEP_FRACTION = 0.05
@@ -114,10 +138,73 @@ export function DriverView({
   const lastGpsSentMsRef = useRef(0)
   const simFractionRef = useRef(0)
 
+  // Trayecto GPS (vehicle_trail). La cola vive mientras dure la sesión, así lo que no se
+  // pudo subir sigue intentando aunque se toque Detener.
+  const trailRef = useRef<TrailRecorder | null>(null)
+  const trailTimerRef = useRef<number | null>(null)
+  const [trailStats, setTrailStats] = useState<TrailStats | null>(null)
+
+  // Pantalla encendida mientras se comparte con GPS (si el navegador lo permite).
+  const wakeLockRef = useRef<WakeLockHandle | null>(null)
+  const gpsActiveRef = useRef(false)
+  const [screenLock, setScreenLock] = useState<'on' | 'unsupported' | null>(null)
+
   const selectedRoute = useMemo(
     () => routes.find((r) => r.id === selectedRouteId) ?? route,
     [routes, selectedRouteId, route]
   )
+
+  const requestWakeLock = useCallback(async () => {
+    const wakeLock = (navigator as Navigator & {
+      wakeLock?: { request(type: 'screen'): Promise<WakeLockHandle> }
+    }).wakeLock
+    if (!wakeLock) {
+      setScreenLock('unsupported')
+      return
+    }
+    try {
+      const lock = await wakeLock.request('screen')
+      if (!gpsActiveRef.current) {
+        void lock.release().catch(() => {})
+        return
+      }
+      wakeLockRef.current = lock
+      setScreenLock('on')
+    } catch {
+      setScreenLock('unsupported')
+    }
+  }, [])
+
+  const releaseWakeLock = useCallback(() => {
+    const lock = wakeLockRef.current
+    wakeLockRef.current = null
+    if (lock) void lock.release().catch(() => {})
+    setScreenLock(null)
+  }, [])
+
+  const flushTrail = useCallback(() => {
+    void trailRef.current?.flush()
+  }, [])
+
+  const getTrailRecorder = useCallback((): TrailRecorder => {
+    if (!trailRef.current) {
+      trailRef.current = createTrailRecorder(sendTrailPoints, setTrailStats)
+      setTrailStats(trailRef.current.stats())
+    }
+    if (trailTimerRef.current === null) {
+      trailTimerRef.current = window.setInterval(flushTrail, TRAIL_FLUSH_MS)
+    }
+    return trailRef.current
+  }, [flushTrail])
+
+  const resetTrail = useCallback(() => {
+    if (trailTimerRef.current !== null) {
+      window.clearInterval(trailTimerRef.current)
+      trailTimerRef.current = null
+    }
+    trailRef.current = null
+    setTrailStats(null)
+  }, [])
 
   const clearTransmitters = useCallback(() => {
     if (watchIdRef.current !== null) {
@@ -128,8 +215,32 @@ export function DriverView({
       window.clearInterval(simTimerRef.current)
       simTimerRef.current = null
     }
+    gpsActiveRef.current = false
+    releaseWakeLock()
+    flushTrail()
     setGpsActive(false)
     setSimActive(false)
+  }, [releaseWakeLock, flushTrail])
+
+  // Al volver a la app: recuperar la pantalla encendida (el navegador la suelta al salir)
+  // y subir lo pendiente. Al salir o al volver la red: intentar subir lo pendiente.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && gpsActiveRef.current && !wakeLockRef.current) {
+        void requestWakeLock()
+      }
+      flushTrail()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('online', flushTrail)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('online', flushTrail)
+    }
+  }, [requestWakeLock, flushTrail])
+
+  useEffect(() => () => {
+    if (trailTimerRef.current !== null) window.clearInterval(trailTimerRef.current)
   }, [])
 
   useEffect(() => {
@@ -144,6 +255,7 @@ export function DriverView({
       setSession(nextSession)
       if (!nextSession) {
         clearTransmitters()
+        resetTrail()
         setDriver(null)
         setRouteConfirmed(false)
         manualRouteRef.current = false
@@ -155,7 +267,7 @@ export function DriverView({
       sub.subscription.unsubscribe()
       clearTransmitters()
     }
-  }, [clearTransmitters])
+  }, [clearTransmitters, resetTrail])
 
   useEffect(() => {
     if (!session) {
@@ -293,6 +405,9 @@ export function DriverView({
     clearTransmitters()
     setRouteConfirmed(false)
     manualRouteRef.current = false
+    // Subir lo pendiente del trayecto antes de perder la sesión.
+    await trailRef.current?.flush()
+    resetTrail()
     await supabase.auth.signOut()
   }
 
@@ -338,13 +453,22 @@ export function DriverView({
 
     clearTransmitters()
     setGpsActive(true)
+    gpsActiveRef.current = true
     lastGpsSentMsRef.current = 0
+    void requestWakeLock()
+    const trail = driver ? getTrailRecorder() : null
+    const vehicleId = driver?.vehicle_id
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         const now = Date.now()
         if (now - lastGpsSentMsRef.current < GPS_THROTTLE_MS) return
         lastGpsSentMsRef.current = now
+
+        if (trail && vehicleId !== undefined) {
+          const point = makeTrailPoint(vehicleId, pos.coords, pos.timestamp || now)
+          if (point) trail.add(point)
+        }
 
         void sendUpdate({
           lat: Number(pos.coords.latitude.toFixed(6)),
@@ -354,8 +478,9 @@ export function DriverView({
         })
       },
       (geoErr) => {
-        setTxError(`Error de GPS: ${geoErr.message}`)
-        clearTransmitters()
+        const { message, stop } = friendlyGpsError(geoErr.code)
+        setTxError(message)
+        if (stop) clearTransmitters()
       },
       { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
     )
@@ -557,6 +682,24 @@ export function DriverView({
       >
         {gpsActive ? 'Compartiendo ubicación (GPS)...' : 'Compartir ubicación'}
       </button>
+
+      {(gpsActive || trailStats) && (
+        <div className="card card--dark stack" aria-live="polite">
+          <p className="muted-dark small" data-testid="trail-status">
+            {trailStats
+              ? `Trayecto: ${trailStats.sent} puntos guardados` +
+                (trailStats.pending > 0 ? ` · ${trailStats.pending} por subir` : '')
+              : 'Trayecto: esperando la primera posición'}
+          </p>
+          {gpsActive && (
+            <p className="muted-dark small">
+              {screenLock === 'on'
+                ? 'La pantalla se queda encendida mientras compartís.'
+                : 'Dejá la app abierta y la pantalla encendida mientras compartís.'}
+            </p>
+          )}
+        </div>
+      )}
 
       <button
         type="button"
