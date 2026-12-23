@@ -12,7 +12,8 @@
     "carga:preparar": "node scripts/carga/preparar.mjs",
     "carga:correr": "node scripts/carga/correr.mjs",
     "carga:limpiar": "node scripts/carga/limpiar.mjs",
-    "carga:permisos": "node scripts/carga/permisos-aviso.mjs"
+    "carga:permisos": "node scripts/carga/permisos-aviso.mjs",
+    "paradas": "node scripts/paradas/sacar-paradas.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.0",
