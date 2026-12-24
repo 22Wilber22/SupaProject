@@ -13,6 +13,7 @@ const session = { user: { id: 'one', email: 'ana@demo.sv' } }
 vi.mock('../lib/consentApi', () => ({
   hasLocationConsent: mock.has, saveLocationConsent: mock.save, withdrawLocationConsent: mock.withdraw,
 }))
+vi.mock('../lib/accountApi', () => ({ deleteMyAccount: mock.remove }))
 vi.mock('../lib/liveApi', () => ({ publishLivePosition: mock.live }))
 vi.mock('../lib/trailApi', () => ({ sendTrailPoints: async () => true }))
 vi.mock('../lib/supabase', () => ({ supabase: {
@@ -63,6 +64,14 @@ async function share() {
   await click('Confirmar ruta')
   await click('Compartir ubicación')
 }
+async function confirmDelete(password: string) {
+  const input = container.querySelector<HTMLInputElement>('input[type="password"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, password)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click('Eliminar mi cuenta para siempre')
+}
 
 it('sin permiso previo muestra el aviso y no lee el GPS', async () => {
   await share()
@@ -104,4 +113,37 @@ it('con el permiso ya dado comparte directo, y retirarlo corta el GPS y lo vuelv
   await click('Compartir ubicación')
   expect(container.textContent).toContain('Antes de compartir tu ubicación')
   expect(watchPosition).toHaveBeenCalledTimes(1)
+})
+
+it('eliminar cuenta: contraseña mala avisa y no la da por borrada', async () => {
+  mock.remove.mockResolvedValue('bad_password')
+  await open()
+  await click('Eliminar mi cuenta')
+  await confirmDelete('mala')
+  expect(mock.remove).toHaveBeenCalledWith('ana@demo.sv', 'mala')
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('no es correcta')
+  await click('Conservar mi cuenta')
+  expect(container.textContent).toContain('Ana')
+})
+
+it('eliminar cuenta: aguanta la sesión renovada y termina en el login con el aviso', async () => {
+  mock.has.mockResolvedValue(true)
+  mock.remove.mockImplementation(async () => {
+    mock.authChange!('SIGNED_IN', { ...session }) // confirmar la contraseña renueva la sesión
+    mock.authChange!('SIGNED_OUT', null)
+    return 'deleted'
+  })
+  await share()
+  await click('Eliminar mi cuenta')
+  expect(clearWatch).toHaveBeenCalled()
+  await confirmDelete('buena')
+  expect(container.textContent).toContain('Tu cuenta y tus recorridos se eliminaron.')
+  expect(button('Entrar')).toBeTruthy()
+})
+
+it('una cuenta sin unidad también se puede eliminar', async () => {
+  mock.driver.mockResolvedValue({ data: null, error: null })
+  await open()
+  await click('Eliminar mi cuenta')
+  expect(container.textContent).toContain('Se borra ana@demo.sv')
 })

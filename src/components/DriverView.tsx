@@ -13,6 +13,7 @@ import {
 } from '../lib/trail'
 import { sendTrailPoints } from '../lib/trailApi'
 import { useLocationConsent } from '../hooks/useLocationConsent'
+import { DeleteAccount } from './DeleteAccount'
 import { LegalLinks } from './LegalLinks'
 import { LocationNotice } from './LocationNotice'
 import type {
@@ -105,6 +106,8 @@ export function DriverView({
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
 
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [accountDeleted, setAccountDeleted] = useState(false)
   const consent = useLocationConsent(driver?.user_id ?? null)
   const [noticeOpen, setNoticeOpen] = useState(false)
   const [consentNote, setConsentNote] = useState<string | null>(null)
@@ -267,6 +270,7 @@ export function DriverView({
         setRouteConfirmed(false)
         setNoticeOpen(false)
         setConsentNote(null)
+        setDeleteOpen(false)
         manualRouteRef.current = false
       }
     })
@@ -408,6 +412,7 @@ export function DriverView({
       return
     }
     setPassword('')
+    setAccountDeleted(false)
   }
 
   const handleSignOut = async () => {
@@ -532,6 +537,17 @@ export function DriverView({
     )
   }
 
+  const handleOpenDelete = () => {
+    void stopIfSharing()
+    setDeleteOpen(true)
+  }
+
+  const handleDeleted = () => {
+    resetTrail()
+    setDeleteOpen(false)
+    setAccountDeleted(true)
+  }
+
   const isSimulatedActive =
     Boolean(vehicleStatus?.is_active) && vehicleStatus?.source === 'sim'
 
@@ -551,6 +567,12 @@ export function DriverView({
           <h2 className="page-title page-title--dark">Motorista</h2>
           <p className="muted-dark">Ingresá para compartir la ubicación de tu unidad.</p>
         </div>
+
+        {accountDeleted && (
+          <p className="alert alert--ok" role="status">
+            Tu cuenta y tus recorridos se eliminaron.
+          </p>
+        )}
 
         <form className="login__form" onSubmit={handleLogin}>
           <label className="field field--dark">
@@ -603,6 +625,17 @@ export function DriverView({
     )
   }
 
+  // Va antes de cargar la unidad: confirmar la contraseña renueva la sesión y la recarga.
+  if (deleteOpen) {
+    return (
+      <DeleteAccount
+        email={session.user.email ?? ''}
+        onDeleted={handleDeleted}
+        onCancel={() => setDeleteOpen(false)}
+      />
+    )
+  }
+
   if (driverLoadedFor !== session) {
     return (
       <section className="card card--dark" role="status" aria-live="polite" aria-busy="true">
@@ -628,6 +661,11 @@ export function DriverView({
         <button type="button" className="btn btn--dark-outline" onClick={handleSignOut}>
           Cerrar sesión
         </button>
+        {!driverError && (
+          <button type="button" className="btn btn--dark-ghost" onClick={handleOpenDelete}>
+            Eliminar mi cuenta
+          </button>
+        )}
       </section>
     )
   }
@@ -817,6 +855,9 @@ export function DriverView({
             Retirar permiso de ubicación
           </button>
         )}
+        <button type="button" className="btn btn--dark-ghost" onClick={handleOpenDelete}>
+          Eliminar mi cuenta
+        </button>
         <LegalLinks dark />
       </div>
     </section>
