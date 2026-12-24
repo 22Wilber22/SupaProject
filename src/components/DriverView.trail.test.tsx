@@ -8,6 +8,7 @@ import type { RouteRow } from '../types/transit'
 const mock = vi.hoisted(() => ({ live: vi.fn(), trail: vi.fn(), update: vi.fn() }))
 vi.mock('../lib/liveApi', () => ({ publishLivePosition: mock.live }))
 vi.mock('../lib/trailApi', () => ({ sendTrailPoints: mock.trail }))
+vi.mock('../lib/consentApi', () => ({ hasLocationConsent: async () => true }))
 vi.mock('../lib/supabase', () => ({ supabase: {
   auth: {
     getSession: async () => ({ data: { session: { user: { id: 'one' } } } }),

@@ -1468,3 +1468,49 @@ input:focus-visible {
   padding: 0;
   font-size: 1rem;
 }
+
+/* ---------- Enlaces legales ---------- */
+
+.legal-links {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+
+.legal-links a,
+.legal-inline {
+  color: var(--color-primary-strong);
+  font-size: 0.85rem;
+}
+
+.legal-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.legal-links--dark a,
+.legal-inline--dark {
+  color: var(--color-accent);
+}
+
+/* ---------- Motorista · Aviso de ubicación y cuenta ---------- */
+
+.notice-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--color-text-dark);
+  font-size: 0.9rem;
+}
+
+.btn--danger {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+[tabindex='-1']:focus {
+  outline: none;
+}

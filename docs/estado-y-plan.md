@@ -50,6 +50,7 @@ Limitación de la app del pasajero: sigue un solo bus (`DEFAULT_VEHICLE_ID = 1` 
 | --- | --- | --- |
 | `schema.sql` | Aplicado | Tablas, RLS, semilla de la ruta demo |
 | `aviso-en-vivo.sql` | Aplicado | Permisos de Broadcast por bus |
+| `privacidad.sql` | **Sin aplicar** | Permiso de ubicación, `eliminar_mi_cuenta()` y plazo de recorridos (`docs/privacidad.md`) |
 | `trayecto-102.sql` | Aplicado 2026-12-23 | Tabla `vehicle_trail`, Ruta 102 (id 2, solo trazado), Micro 2 a la 102 |
 | `paradas-candidatas.sql` | Aplicado 2026-12-23 | Tabla de prueba `stop_candidates` y `cargar_paradas_confirmadas()` |
 | `seguridad.sql` (PR #31) | **Sin aplicar** | CHECK de coordenadas en `vehicle_status`, quita TRIGGER/REFERENCES |

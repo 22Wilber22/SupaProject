@@ -1,0 +1,50 @@
+/* Páginas legales: texto largo, un poco más ancho que la app. */
+.legal {
+  max-width: 680px;
+  line-height: 1.6;
+}
+
+.legal section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legal h2 {
+  font-size: 1.15rem;
+}
+
+.legal ul,
+.legal ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.legal a {
+  color: var(--color-primary-strong);
+  overflow-wrap: anywhere;
+}
+
+.legal-pendiente {
+  background: var(--color-sim-bg);
+  color: var(--color-sim-text);
+  font-weight: 700;
+}
+
+.legal-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.legal-pie a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
