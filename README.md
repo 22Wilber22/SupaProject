@@ -48,6 +48,7 @@ Definidas en [`.env.example`](.env.example):
 | --- | --- | --- |
 | `VITE_SUPABASE_URL` | URL pública del proyecto Supabase (`https://<ref>.supabase.co`) | Navegador (`src/lib/supabase.ts`) |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave pública (`sb_publishable_...` o `anon`) | Navegador (`src/lib/supabase.ts`) |
+| `VITE_PLAN_PAGO_FLOTA` | Opcional. `true` muestra el plan de pago en `/flota`; sin definir, apagado | Navegador (`src/lib/fleetPlan.ts`) |
 
 > **Regla de seguridad:** Nunca agregues `service_role`, tokens personales ni contraseñas en archivos del repositorio. `.env.local` está ignorado en `.gitignore`.
 

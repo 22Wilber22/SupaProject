@@ -55,6 +55,7 @@ Limitación de la app del pasajero: sigue un solo bus (`DEFAULT_VEHICLE_ID = 1` 
 | `seguridad.sql` (PR #31) | **Sin aplicar** | CHECK de coordenadas en `vehicle_status`, quita TRIGGER/REFERENCES |
 | `admin-panel.sql` | **Sin aplicar** | Tabla `admins`, `is_admin()`, ids automáticos, funciones del panel |
 | `panel-flota.sql` (PR #28) | **Sin aplicar** | Empresas, vueltas, última posición para el panel de flota |
+| `plan-flota.sql` (`feat/plan-pago-flota`) | **Sin aplicar** | Prueba, pagos y escalones de precio del panel de flota; va después de `panel-flota.sql` |
 | `seed-ruta-102.sql` | No aplicar | Reemplaza la ruta 1 y todos los destinos; superado por `trayecto-102.sql` |
 
 En producción hoy: ruta 1 «Ruta demo» (6 paradas) con el Micro 1, ruta 2 «Ruta 102» (solo
@@ -69,6 +70,10 @@ transacción que se deshizo).
 - **#28 `feat/panel-flota`**: panel de flota en `/flota` (mapa en vivo, vueltas, cuenta de
   empresa) + `panel-flota.sql`. Base vieja (a25acf9): conviene traer `main` antes de mergear.
   Vuelta = ida y regreso entre terminales (primera y última parada de la ruta), por confirmar.
+- **`feat/plan-pago-flota`** (incluye #28 y va después de él): plan de pago del panel de flota,
+  **apagado**. Se muestra con `VITE_PLAN_PAGO_FLOTA=true`; el corte a empresas vencidas es aparte y
+  vive en la base (`enforce_limits`). Cómo encenderlo y marcar pagos: `docs/panel-flota.md`.
+  Escalones de precio y días de prueba son provisionales: los decide el dueño.
 - **#23 `claude/project-thread-old63s`**: búsqueda de destino en el mapa del 16-12. Parece
   superado por #24 (ya en `main`); revisar con el dueño y cerrar si es así.
 
@@ -85,6 +90,8 @@ Ninguno toca los archivos de #32 ni #34. Respaldos: `respaldo/antes-de-pr32` (5d
    `trayecto-102.sql` y `paradas-candidatas.sql` para que se creen los permisos de admin.
 5. #28: traer `main`, juntar `vercel.json` con lo de #31, respaldo, merge, aplicar
    `panel-flota.sql` y dar de alta la empresa (paso 6 del archivo).
+6. `feat/plan-pago-flota`: respaldo, merge y aplicar `plan-flota.sql`. Queda apagado hasta poner la
+   variable en Vercel.
 
 Ajustes manuales pendientes en el panel de Supabase (de `docs/seguridad.md` en #31):
 protección de contraseñas filtradas, cerrar el registro abierto, revisar el acceso público de
