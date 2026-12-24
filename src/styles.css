@@ -1493,3 +1493,24 @@ input:focus-visible {
 .legal-inline--dark {
   color: var(--color-accent);
 }
+
+/* ---------- Motorista · Aviso de ubicación y cuenta ---------- */
+
+.notice-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--color-text-dark);
+  font-size: 0.9rem;
+}
+
+.btn--danger {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+[tabindex='-1']:focus {
+  outline: none;
+}

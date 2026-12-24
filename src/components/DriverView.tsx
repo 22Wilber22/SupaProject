@@ -12,6 +12,9 @@ import {
   type TrailStats,
 } from '../lib/trail'
 import { sendTrailPoints } from '../lib/trailApi'
+import { useLocationConsent } from '../hooks/useLocationConsent'
+import { LegalLinks } from './LegalLinks'
+import { LocationNotice } from './LocationNotice'
 import type {
   DriverRow,
   LocationSource,
@@ -101,6 +104,10 @@ export function DriverView({
   const [password, setPassword] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
+
+  const consent = useLocationConsent(driver?.user_id ?? null)
+  const [noticeOpen, setNoticeOpen] = useState(false)
+  const [consentNote, setConsentNote] = useState<string | null>(null)
 
   const allVehicles = useMemo(
     () => (vehicles.length > 0 ? vehicles : vehicle ? [vehicle] : []),
@@ -258,6 +265,8 @@ export function DriverView({
         resetTrail()
         setDriver(null)
         setRouteConfirmed(false)
+        setNoticeOpen(false)
+        setConsentNote(null)
         manualRouteRef.current = false
       }
     })
@@ -494,6 +503,35 @@ export function DriverView({
     await sendUpdate({ is_active: false, source: activeSource })
   }
 
+  const handleShare = () => {
+    setConsentNote(null)
+    if (consent.status === 'accepted') handleStartGps()
+    else setNoticeOpen(true)
+  }
+
+  const handleAcceptNotice = async (): Promise<boolean> => {
+    const saved = await consent.accept()
+    if (saved) {
+      setNoticeOpen(false)
+      handleStartGps()
+    }
+    return saved
+  }
+
+  const stopIfSharing = async () => {
+    if (gpsActive || simActive) await handleStop()
+  }
+
+  const handleWithdrawConsent = async () => {
+    await stopIfSharing()
+    const removed = await consent.withdraw()
+    setConsentNote(
+      removed
+        ? 'Permiso retirado. Para volver a compartir te lo pedimos de nuevo.'
+        : 'Dejaste de compartir, pero no pudimos retirar el permiso. Probá de nuevo.'
+    )
+  }
+
   const isSimulatedActive =
     Boolean(vehicleStatus?.is_active) && vehicleStatus?.source === 'sim'
 
@@ -560,6 +598,7 @@ export function DriverView({
           Solo motoristas con una unidad asignada pueden compartir ubicación. Los pasajeros no
           necesitan cuenta.
         </p>
+        <LegalLinks dark />
       </section>
     )
   }
@@ -674,14 +713,18 @@ export function DriverView({
         </p>
       </div>
 
-      <button
-        type="button"
-        className={`btn ${gpsActive ? 'btn--mint' : 'btn--dark-primary'}`}
-        onClick={handleStartGps}
-        disabled={!routeConfirmed || (txBusy && !gpsActive)}
-      >
-        {gpsActive ? 'Compartiendo ubicación (GPS)...' : 'Compartir ubicación'}
-      </button>
+      {noticeOpen ? (
+        <LocationNotice onAccept={handleAcceptNotice} onCancel={() => setNoticeOpen(false)} />
+      ) : (
+        <button
+          type="button"
+          className={`btn ${gpsActive ? 'btn--mint' : 'btn--dark-primary'}`}
+          onClick={handleShare}
+          disabled={!routeConfirmed || consent.status === 'checking' || (txBusy && !gpsActive)}
+        >
+          {gpsActive ? 'Compartiendo ubicación (GPS)...' : 'Compartir ubicación'}
+        </button>
+      )}
 
       {(gpsActive || trailStats) && (
         <div className="card card--dark stack" aria-live="polite">
@@ -756,6 +799,25 @@ export function DriverView({
             Error al actualizar estado: {txError}
           </p>
         )}
+      </div>
+
+      <div className="card card--dark stack">
+        <h3 className="title-dark">Tu cuenta y tus datos</h3>
+        {consentNote && (
+          <p className="muted-dark small" role="status">
+            {consentNote}
+          </p>
+        )}
+        {consent.status === 'accepted' && (
+          <button
+            type="button"
+            className="btn btn--dark-outline"
+            onClick={() => void handleWithdrawConsent()}
+          >
+            Retirar permiso de ubicación
+          </button>
+        )}
+        <LegalLinks dark />
       </div>
     </section>
   )
