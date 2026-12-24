@@ -184,6 +184,29 @@
   margin-bottom: 16px;
 }
 
+/* Plan de pago (solo con VITE_PLAN_PAGO_FLOTA=true) */
+.fleet-plan {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 32px;
+  margin-bottom: 18px;
+}
+
+.fleet-plan h2 {
+  font-size: 17px;
+  margin: 0 0 4px;
+}
+
+.fleet-plan p {
+  margin: 0;
+}
+
+.fleet-plan__amount b {
+  font-size: 22px;
+  font-weight: 800;
+}
+
 /* Mapa */
 .fleet-map__canvas {
   height: min(60vh, 520px);

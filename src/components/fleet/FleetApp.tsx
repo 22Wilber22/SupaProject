@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { FleetCompany } from '../../lib/fleet'
 import { fetchMyCompanies } from '../../lib/fleetApi'
+import { isFleetPlanEnabled } from '../../lib/fleetPlan'
 import { supabase } from '../../lib/supabase'
 import { FleetDashboard } from './FleetDashboard'
 import { FleetLogin } from './FleetLogin'
+import { FleetPlanPanel } from './FleetPlanPanel'
 import './fleet.css'
 
 type CompaniesState =
@@ -124,7 +126,14 @@ export function FleetApp() {
           </label>
         )}
 
-        {session && company && <FleetDashboard key={company.id} companyId={company.id} />}
+        {session && company && !isFleetPlanEnabled() && (
+          <FleetDashboard key={company.id} companyId={company.id} />
+        )}
+        {session && company && isFleetPlanEnabled() && (
+          <FleetPlanPanel key={company.id} companyId={company.id}>
+            <FleetDashboard companyId={company.id} />
+          </FleetPlanPanel>
+        )}
       </main>
     </div>
   )
