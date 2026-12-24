@@ -55,6 +55,7 @@ Limitación de la app del pasajero: sigue un solo bus (`DEFAULT_VEHICLE_ID = 1` 
 | `seguridad.sql` (PR #31) | **Sin aplicar** | CHECK de coordenadas en `vehicle_status`, quita TRIGGER/REFERENCES |
 | `admin-panel.sql` | **Sin aplicar** | Tabla `admins`, `is_admin()`, ids automáticos, funciones del panel |
 | `panel-flota.sql` (PR #28) | **Sin aplicar** | Empresas, vueltas, última posición para el panel de flota |
+| `privacidad.sql` | **Sin aplicar** | Permiso de ubicación, `eliminar_mi_cuenta()` y plazo de recorridos (`docs/privacidad.md`) |
 | `seed-ruta-102.sql` | No aplicar | Reemplaza la ruta 1 y todos los destinos; superado por `trayecto-102.sql` |
 
 En producción hoy: ruta 1 «Ruta demo» (6 paradas) con el Micro 1, ruta 2 «Ruta 102» (solo
