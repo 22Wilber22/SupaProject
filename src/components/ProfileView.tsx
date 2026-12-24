@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useInstallPrompt } from '../hooks/useInstallPrompt'
+import { LegalLinks } from './LegalLinks'
 
 interface ProfileViewProps {
   favoritesCount: number
@@ -100,6 +101,8 @@ export function ProfileView({
           </p>
         )}
       </div>
+
+      <LegalLinks />
     </section>
   )
 }

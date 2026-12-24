@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { HomeSummaryView } from './components/HomeSummaryView'
 import { PassengerView } from './components/PassengerView'
 import { ConnectionNotice } from './components/ConnectionNotice'
+import { LegalLinks } from './components/LegalLinks'
 import { ProfileView } from './components/ProfileView'
 
 const DriverView = lazy(() => import('./components/DriverView'))
@@ -232,6 +233,7 @@ export function App() {
                 Pasajero entra como invitado y tu ubicación no se guarda. Motorista inicia
                 sesión para compartir la posición del micro.
               </p>
+              <LegalLinks />
             </section>
           )}
 
