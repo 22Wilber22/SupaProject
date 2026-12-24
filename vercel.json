@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/flota", "destination": "/index.html" },
+    { "source": "/flota/", "destination": "/index.html" }
+  ]
+}
