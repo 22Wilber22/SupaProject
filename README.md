@@ -2,6 +2,22 @@
 
 Aplicación web móvil para saber en tiempo real cuándo llega el micro a una parada en San Salvador, sin esperar a ciegas y sin guardar la ubicación de los pasajeros.
 
+**Demo en vivo:** [https://cuantofalta-seven.vercel.app](https://cuantofalta-seven.vercel.app)
+
+## Capturas
+
+Pantalla de inicio, con las opciones de pasajero y motorista:
+
+![Pantalla de inicio con las opciones Soy pasajero y Soy motorista](docs/inicio.png)
+
+Mapa del pasajero con la ruta demo:
+
+![Mapa del pasajero con la ruta demo](docs/mapa.png)
+
+Búsqueda de destino o parada:
+
+![Búsqueda de destino o parada](docs/busqueda.png)
+
 ## Stack y alcance del MVP
 
 - **Frontend:** React 19 + TypeScript + Vite 6 + Leaflet + OpenStreetMap.
@@ -106,3 +122,11 @@ Podés probar con dos teléfonos en la misma red (`npm run dev -- --host`) o con
    - El marcador del micro aparece y avanza en el mapa y el ETA se actualiza solo en **Mapa** y en **Inicio**.
    - La insignia **Datos simulados** aparece únicamente cuando `source = 'sim'` y la señal está vigente.
    - Si pausás el simulador más de **35 s** o pulsás **Detener** en el Dispositivo B, el Dispositivo A cambia automáticamente a **Sin estimación**.
+
+---
+
+## Licencia
+
+El código de este repositorio se publica bajo la [licencia MIT](LICENSE).
+
+Los datos de rutas de prueba incluidos en el repositorio (por ejemplo [`src/data/rutasPrueba.ts`](src/data/rutasPrueba.ts) y [`src/data/rutasPrueba.json`](src/data/rutasPrueba.json)) son datos de terceros o de prueba y **no** están cubiertos por la licencia MIT: pertenecen a sus fuentes originales. Se conservan en el repositorio solo como material de prueba.
